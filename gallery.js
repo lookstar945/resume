@@ -58,6 +58,8 @@ function createFrame(index, main) {
   frame.dataset.frame = index;
   frame.style.setProperty("--frame-ratio", Number(work.width) / Number(work.height));
   frame.setAttribute("aria-label", (main ? "打开" : "聚焦") + "第 " + (index + 1) + " 张作品，" + work.description);
+  img.decoding = "async";
+  if (!main) img.fetchPriority = "low";
   img.src = work.preview;
   img.width = Number(work.width);
   img.height = Number(work.height);
@@ -96,25 +98,12 @@ function positionOrbit(cards, progress = 0) {
   }
 }
 
-async function sharpenPanel(panel) {
-  const frame = panel.querySelector(".is-main");
-  const fullImage = new Image();
-  fullImage.src = frame.href;
-  try {
-    await fullImage.decode();
-    if (frame.isConnected) frame.firstElementChild.src = fullImage.src;
-  } catch {
-    // Keep the preview when the full-size asset cannot load.
-  }
-}
-
 function setWash(element, index) {
-  element.style.setProperty("--gallery-wash", 'url("' + works[index].preview + '")');
+  element.style.setProperty("--gallery-wash", 'url("' + works[index].preview.replace("-small.jpg", "-wash.jpg") + '")');
 }
 
 function prepareTransition(index, direction) {
   renderPanel(incomingPanel, index);
-  sharpenPanel(incomingPanel);
   setWash(incomingWash, index);
   const rotating = index === wrap(current + direction);
   transition = { index, direction, rotating, progress: 0, commit: false, announce: false };
@@ -339,6 +328,30 @@ reducedMotion.addEventListener("change", (event) => {
 renderPanel(currentPanel, current, currentPanel.querySelector(".is-main"));
 stage.dataset.intro = "";
 
+const labSection = document.querySelector("#lab");
+let labModule;
+function loadLab() {
+  labModule ??= import("./app.js?v=light").catch((error) => {
+    labModule = undefined;
+    labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，点选下方项目可重试。";
+    console.warn("建木脚本加载失败", error);
+    return null;
+  });
+  return labModule;
+}
+const labObserver = new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) return;
+  labObserver.disconnect();
+  loadLab();
+}, { rootMargin: "160px 0px" });
+labObserver.observe(labSection);
+labSection.querySelector(".tree-catalog").addEventListener("click", (event) => {
+  const project = event.target.closest(".tree-project");
+  if (project && !labSection.hasAttribute("data-controls-ready")) loadLab().then((module) => {
+    if (module) project.click();
+  });
+});
+
 function placeViewerImage(x, y) {
   const maxX = Math.max(0, (viewerImage.offsetWidth * viewerScale - viewer.clientWidth) / 2);
   const maxY = Math.max(0, (viewerImage.offsetHeight * viewerScale - viewer.clientHeight) / 2);
@@ -357,15 +370,24 @@ function zoomViewer(scale, x = viewer.clientWidth / 2, y = viewer.clientHeight /
   placeViewerImage(anchorX + (viewerX - anchorX) * factor, anchorY + (viewerY - anchorY) * factor);
 }
 
-function openWork(index) {
+async function openWork(index) {
   enlargedIndex = wrap(index);
+  const requestedIndex = enlargedIndex;
   const work = works[enlargedIndex];
   viewerImage.alt = work.description;
   viewerImage.style.setProperty("--viewer-ratio", Number(work.width) / Number(work.height));
-  viewerImage.src = work.file;
+  viewerImage.src = work.preview;
   if (!viewer.open) viewer.showModal();
   zoomViewer(1);
   updateAutoplay();
+  const full = new Image();
+  full.src = work.file;
+  try {
+    await full.decode();
+    if (viewer.open && enlargedIndex === requestedIndex) viewerImage.src = full.src;
+  } catch {
+    // Keep the preview visible on slow or interrupted connections.
+  }
 }
 
 viewer.addEventListener("click", (event) => {
@@ -676,6 +698,12 @@ new IntersectionObserver(([entry]) => {
   cinemaVisible = entry.intersectionRatio >= .42;
   syncCinema();
 }, { threshold: .42 }).observe(player.parentElement);
+const posterObserver = new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) return;
+  if (!player.poster) player.poster = films[currentFilm].poster;
+  posterObserver.disconnect();
+}, { rootMargin: "140px 0px" });
+posterObserver.observe(player);
 window.addEventListener("load", () => {
   if (location.hash !== "#cinema" || cinemaVisible) return;
   const screen = player.parentElement.getBoundingClientRect();

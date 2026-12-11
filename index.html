@@ -5,9 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="视觉设计、动态影像与互动实验作品集。">
   <title>陆思达 · 作品集</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="gallery.js" defer></script>
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=light">
+  <script src="gallery.js?v=light" defer></script>
 </head>
 <body id="top">
   <header class="site-header">
@@ -53,7 +52,7 @@
         <div class="gallery-viewport" id="gallery-viewport">
           <div class="gallery-frames is-current">
             <button class="gallery-frame is-main" type="button" data-frame="0" style="--frame-ratio: 2.333638" aria-label="打开第 1 张作品，通向云海建筑的长桥">
-              <img src="assets/exhibit-15.jpg" width="2560" height="1097" alt="通向云海建筑的长桥" fetchpriority="high" draggable="false">
+              <img src="assets/exhibit-15-small.jpg" width="2560" height="1097" alt="通向云海建筑的长桥" fetchpriority="high" decoding="async" draggable="false">
             </button>
           </div>
           <div class="gallery-frames is-incoming" inert aria-hidden="true"></div>
@@ -75,7 +74,7 @@
         <div class="cinema-stage">
           <div class="projector" id="cinema-projector">
             <div class="screen">
-              <video id="cinema-player" width="1600" height="900" poster="assets/cinema-dragon-breath.jpg" preload="none" loading="lazy" playsinline controlslist="nodownload" draggable="false" aria-label="龙息"></video>
+              <video id="cinema-player" width="1600" height="900" preload="none" playsinline controlslist="nodownload" draggable="false" aria-label="龙息"></video>
               <div id="cinema-shutter" class="cinema-shutter" aria-hidden="true"></div>
               <button id="cinema-overlay" class="screen-play" type="button" aria-label="播放影片"><span aria-hidden="true"></span></button>
               <span class="watermark" aria-hidden="true">陆思达</span>
@@ -149,7 +148,7 @@
             <button type="button" id="tree-reset" aria-label="重置视角">↺</button>
           </div>
         </div>
-        <p class="tree-status" role="status">正在加载建木</p>
+        <p class="tree-status" role="status">正在加载建木，可先观看下方项目</p>
         <span class="watermark" aria-hidden="true">陆思达</span>
       </div>
       <div class="tree-catalog" role="group" aria-label="实验项目">

@@ -54,6 +54,7 @@ for (const [index, project] of catalog.entries()) {
   project.addEventListener("click", () => pickProject(index));
   markers[index].addEventListener("click", () => pickProject(index));
 }
+section.setAttribute("data-controls-ready", "");
 viewer.addEventListener("click", (event) => {
   if (event.target === viewer) viewer.close();
   else if (event.target === video) toggleVideo();
@@ -979,17 +980,20 @@ function createVolumetricRenderer(renderer, scene, orbit, camera, sun, mobile) {
 
 async function startTree() {
   const mobile = matchMedia("(pointer: coarse)").matches;
-  const renderer = new T.WebGLRenderer({ antialias: !mobile, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.35 : 1.65));
+  const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1 : 1.3));
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.14;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
+  // The scenery and sun are fixed. Cache their shadow map while the camera moves.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   const scene = new T.Scene();
   const [materials, earth, gltf] = await Promise.all([
     loadSurfaces(),
-    new T.TextureLoader().loadAsync("assets/jianmu-earth.png"),
-    new GLTFLoader().loadAsync("assets/jianmu-blender.glb").catch((error) => {
+    new T.TextureLoader().loadAsync("assets/jianmu-earth.jpg"),
+    new GLTFLoader().loadAsync("assets/jianmu-blender.glb?v=light").catch((error) => {
       console.warn("建木 Blender 模型加载失败，改用程序生成模型。", error);
       return null;
     }),
