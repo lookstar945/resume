@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="视觉设计、动态影像与互动实验作品集。">
+  <title>陆思达 · 作品集</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="gallery.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <header class="site-header">
+    <a class="signature" href="#top"><i aria-hidden="true"></i>陆思达 · 作品集</a>
+    <nav aria-label="网站导航">
+      <a href="#work">视觉作品</a><a href="#cinema">影像作品</a><a href="#lab">vibe coding</a><a href="#about">关于我</a><a href="#contact">联系</a>
+    </nav>
+    <a class="archive-link header-archive" href="https://dcnj4mwdbfcq.feishu.cn/slides/NzVAsWFD2lsKC1dxUqKcjxU3nqe?from=from_copylink" target="_blank" rel="noopener">往期作品 <span aria-hidden="true">↗</span><span class="visually-hidden">（在新标签页打开）</span></a>
+    <span class="header-progress" aria-hidden="true"></span>
+  </header>
+  <div class="page-ruler">
+    <div class="ruler-rail" role="scrollbar" tabindex="0" aria-label="页面滚动位置" aria-controls="portfolio" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="ruler-track" aria-hidden="true">
+        <div class="ruler-ticks"></div>
+        <span class="ruler-window"></span>
+        <span class="ruler-needle"><span class="ruler-readout">0%</span></span>
+        <span class="ruler-ghost"><span class="ruler-preview"></span></span>
+      </div>
+    </div>
+    <nav class="ruler-chapters" aria-label="展区刻度导航">
+      <a href="#work" aria-current="location">视觉作品</a>
+      <a href="#cinema">影像作品</a>
+      <a href="#lab">vibe coding</a>
+      <a href="#about">关于我</a>
+      <a href="#contact">联系</a>
+    </nav>
+  </div>
+  <main id="portfolio">
+
+    <section id="work" class="opening" tabindex="-1" aria-label="时空展廊" aria-roledescription="轮播">
+      <div class="gallery-scene" id="gallery-scene">
+        <div class="gallery-atmosphere" aria-hidden="true">
+          <div class="gallery-background is-current"></div>
+          <div class="gallery-background is-incoming"></div>
+        </div>
+        <div class="gallery-light" aria-hidden="true"></div>
+        <div class="gallery-room" aria-hidden="true">
+          <div class="gallery-room-floor"></div>
+          <div class="gallery-room-frame"></div>
+          <div class="gallery-room-frame"></div>
+          <div class="gallery-room-frame"></div>
+        </div>
+        <div class="gallery-viewport" id="gallery-viewport">
+          <div class="gallery-frames is-current">
+            <button class="gallery-frame is-main" type="button" data-frame="0" style="--frame-ratio: 2.333638" aria-label="打开第 1 张作品，通向云海建筑的长桥">
+              <img src="assets/exhibit-15.jpg" width="2560" height="1097" alt="通向云海建筑的长桥" fetchpriority="high" draggable="false">
+            </button>
+          </div>
+          <div class="gallery-frames is-incoming" inert aria-hidden="true"></div>
+        </div>
+      </div>
+      <p id="gallery-status" class="visually-hidden" role="status"></p>
+      <span class="watermark" aria-hidden="true">陆思达</span>
+    </section>
+
+
+    <section class="cinema exhibit-section" id="cinema" tabindex="-1" aria-label="放映厅">
+      <div class="cinema-room" aria-hidden="true">
+        <div class="cinema-wall cinema-wall-left"></div>
+        <div class="cinema-wall cinema-wall-right"></div>
+        <div class="cinema-floor"></div>
+        <div class="cinema-beam"></div>
+      </div>
+      <div class="cinema-shell">
+        <div class="cinema-stage">
+          <div class="projector" id="cinema-projector">
+            <div class="screen">
+              <video id="cinema-player" width="1600" height="900" poster="assets/cinema-dragon-breath.jpg" preload="none" loading="lazy" playsinline controlslist="nodownload" draggable="false" aria-label="龙息"></video>
+              <div id="cinema-shutter" class="cinema-shutter" aria-hidden="true"></div>
+              <button id="cinema-overlay" class="screen-play" type="button" aria-label="播放影片"><span aria-hidden="true"></span></button>
+              <span class="watermark" aria-hidden="true">陆思达</span>
+            </div>
+            <div class="player-bar" role="group" aria-label="放映控制">
+              <button id="cinema-play" class="cinema-control" type="button" aria-label="播放"><span class="cinema-play-icon" aria-hidden="true"></span></button>
+              <input id="cinema-seek" type="range" aria-label="影片进度" min="0" max="1" step=".1" value="0" disabled>
+              <output id="cinema-time" aria-hidden="true">0:00 / 1:18</output>
+              <button id="cinema-mute" class="cinema-control" type="button">静音</button>
+              <button id="cinema-fullscreen" class="cinema-control" type="button" aria-label="全屏"><span class="cinema-fullscreen-icon" aria-hidden="true"></span></button>
+            </div>
+            <p id="cinema-status" class="cinema-status" role="status"></p>
+          </div>
+        </div>
+        <div class="cinema-reel">
+          <div class="turntable" aria-hidden="true">
+            <div class="turntable-disc"><span class="turntable-label"></span></div>
+            <span class="turntable-arm"></span>
+          </div>
+          <div class="cinema-reel-controls">
+          <div class="cinema-reel-label"><p id="cinema-film-title" aria-live="polite">龙息</p><p>拖动选片</p></div>
+          <div class="cinema-reel-deck">
+            <button id="cinema-prev" type="button" class="reel-arrow" aria-label="上一部">←</button>
+            <div id="cinema-filmstrip" class="cinema-filmstrip" role="group" aria-label="影片胶片，可拖动或用方向键选片">
+              <button class="screening" data-film="dragon-breath" aria-current="true" type="button">
+                <img src="assets/cinema-dragon-breath-thumb.jpg" alt="" width="400" height="200" loading="lazy" draggable="false">
+                <span><strong>龙息</strong><small>1:18</small></span>
+              </button>
+              <button class="screening" data-film="crown-world" tabindex="-1" type="button">
+                <img src="assets/cinema-crown-world-thumb.jpg" alt="" width="400" height="200" loading="lazy" draggable="false">
+                <span><strong>烬火王冠 · 国际版</strong><small>2:10</small></span>
+              </button>
+              <button class="screening" data-film="crown-id" tabindex="-1" type="button">
+                <img src="assets/cinema-crown-id-thumb.jpg" alt="" width="400" height="200" loading="lazy" draggable="false">
+                <span><strong>烬火王冠 · 印尼版</strong><small>1:39</small></span>
+              </button>
+              <button class="screening" data-film="zxc" tabindex="-1" type="button">
+                <img src="assets/cinema-zxc-thumb.jpg" alt="" width="400" height="200" loading="lazy" draggable="false">
+                <span><strong>时空起源</strong><small>0:29</small></span>
+              </button>
+              <button class="screening" data-film="teresa" tabindex="-1" type="button">
+                <img src="assets/cinema-teresa-thumb.jpg" alt="" width="400" height="200" loading="lazy" draggable="false">
+                <span><strong>特蕾莎</strong><small>0:37</small></span>
+              </button>
+              <button class="screening" data-film="nangel" tabindex="-1" type="button">
+                <img src="assets/cinema-nangel-thumb.jpg" alt="" width="400" height="200" loading="lazy" draggable="false">
+                <span><strong>南格尔</strong><small>0:34</small></span>
+              </button>
+            </div>
+            <button id="cinema-next" type="button" class="reel-arrow" aria-label="下一部">→</button>
+          </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="lab exhibit-section" id="lab" tabindex="-1" aria-label="vibe coding">
+      <div class="tree-stage">
+        <div class="tree-render" role="group" aria-label="建木三维视图" aria-describedby="tree-help"></div>
+        <div class="tree-markers" role="group" aria-label="枝头的项目">
+          <button type="button" class="tree-marker" style="--fruit-color:#f2b663" aria-label="摘取导演台" hidden><span>导演台</span></button>
+          <button type="button" class="tree-marker" style="--fruit-color:#f1db9c" aria-label="摘取多功能工作台" hidden><span>多功能工作台</span></button>
+          <button type="button" class="tree-marker" style="--fruit-color:#94d7a2" aria-label="摘取AI 平台" hidden><span>AI 平台</span></button>
+          <button type="button" class="tree-marker" style="--fruit-color:#e9a497" aria-label="摘取AI 妆造" hidden><span>AI 妆造</span></button>
+          <button type="button" class="tree-marker" style="--fruit-color:#80c8c6" aria-label="摘取Autowin 宣传片" hidden><span>Autowin 宣传片</span></button>
+        </div>
+        <div class="tree-hud">
+          <p id="tree-help">拖动环视 · 点击场景后滚轮缩放</p>
+          <div class="tree-view-controls" role="group" aria-label="建木视角">
+            <button type="button" id="tree-zoom-out" aria-label="拉远视角">−</button>
+            <button type="button" id="tree-zoom-in" aria-label="拉近视角">+</button>
+            <button type="button" id="tree-reset" aria-label="重置视角">↺</button>
+          </div>
+        </div>
+        <p class="tree-status" role="status">正在加载建木</p>
+        <span class="watermark" aria-hidden="true">陆思达</span>
+      </div>
+      <div class="tree-catalog" role="group" aria-label="实验项目">
+        <button class="tree-project" type="button" data-video="assets/lab-director.mp4" data-title="导演台" data-poster="assets/lab-director.jpg" data-fruit="#f2b663" style="--fruit-color:#f2b663"><i aria-hidden="true"></i><span>导演台</span><span class="tree-project-arrow" aria-hidden="true">↗</span></button>
+        <button class="tree-project" type="button" data-video="assets/lab-workbench.mp4" data-title="多功能工作台" data-poster="assets/lab-workbench.jpg" data-fruit="#f1db9c" style="--fruit-color:#f1db9c"><i aria-hidden="true"></i><span>多功能工作台</span><span class="tree-project-arrow" aria-hidden="true">↗</span></button>
+        <button class="tree-project" type="button" data-video="assets/lab-ai-platform.mp4" data-title="AI 平台" data-poster="assets/lab-ai-platform.jpg" data-fruit="#94d7a2" style="--fruit-color:#94d7a2"><i aria-hidden="true"></i><span>AI 平台</span><span class="tree-project-arrow" aria-hidden="true">↗</span></button>
+        <button class="tree-project" type="button" data-video="assets/lab-makeup.mp4" data-title="AI 妆造" data-poster="assets/lab-makeup.jpg" data-fruit="#e9a497" style="--fruit-color:#e9a497"><i aria-hidden="true"></i><span>AI 妆造</span><span class="tree-project-arrow" aria-hidden="true">↗</span></button>
+        <button class="tree-project" type="button" data-video="assets/lab-autowin.mp4" data-title="Autowin 宣传片" data-poster="assets/lab-autowin.jpg" data-fruit="#80c8c6" style="--fruit-color:#80c8c6"><i aria-hidden="true"></i><span>Autowin 宣传片</span><span class="tree-project-arrow" aria-hidden="true">↗</span></button>
+      </div>
+    </section>
+
+    <section class="about exhibit-section" id="about" tabindex="-1" aria-labelledby="about-title">
+      <header class="about-masthead">
+        <div class="about-masthead-copy">
+          <h2 id="about-title" aria-label="关于我"><span data-glyph="关" aria-hidden="true">关</span><span data-glyph="于" aria-hidden="true">于</span><span data-glyph="我" aria-hidden="true">我</span></h2>
+          <p class="about-role">AIGC 视觉与影像设计 · AI 创作工具开发</p>
+        </div>
+        <div class="about-badge-stage">
+          <span class="about-badge-pin" aria-hidden="true"></span>
+          <div class="about-badge-swing">
+            <span class="about-badge-strap" aria-hidden="true"></span>
+            <button class="about-badge" type="button" aria-label="陆思达的工牌。拖动、点击或用方向键摇摆。" disabled>
+              <span class="about-badge-clip" aria-hidden="true"></span>
+              <span class="about-badge-name">陆思达</span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <div class="about-projects">
+        <div>
+          <h3>创作工具</h3>
+          <ul>
+            <li><strong>AI 视频成片工具</strong>独立开发多智能体成片流程及可编辑节点。</li>
+            <li><strong>AI 分镜创作平台</strong>接入 ComfyUI，开发节点画布和后端，独立开发 3D 导演台，用于预演动作与运镜。</li>
+            <li><strong>多应用集成网站</strong>独立全栈开发，整合商品图精修、实时绘图及 3D 生成。</li>
+            <li><strong>美妆妆造智能体</strong>独立完成产品设计与全栈开发，支持文字、语音和实时视频妆造建议。</li>
+          </ul>
+        </div>
+        <div>
+          <h3>视觉与影像</h3>
+          <ul>
+            <li><strong>《龙息》</strong>参与两轮视觉制作，负责角色转绘、关键场景、氛围渲染及动态镜头。</li>
+            <li><strong>《烬火王冠》国际版与印尼版</strong>负责角色出场动作、关键帧及动态镜头。</li>
+            <li><strong>《雪中悍刀行》</strong>设计角色出场、大招演出及动作关键帧。</li>
+            <li><strong>《仿生人》</strong>调整部分镜头的多人走位、表演及镜头衔接。</li>
+            <li><strong>《西游》</strong>设计关键场景并制作对应视频片段。</li>
+          </ul>
+        </div>
+      </div>
+      <span class="watermark" aria-hidden="true">陆思达</span>
+    </section>
+    <section class="contact" id="contact" tabindex="-1" aria-labelledby="contact-title">
+      <div class="contact-scene">
+        <h2 id="contact-title">联系</h2>
+        <details class="letterbox">
+          <summary class="letterbox-trigger"><span class="letterbox-open">抽出信封 ↗</span><span class="letterbox-close">收起信封 ×</span></summary>
+          <div class="contact-letters">
+            <button class="contact-letter" type="button"><span class="envelope-flap" aria-hidden="true"></span><span class="contact-slip"><strong>电子邮箱</strong><span class="contact-value">sd945656252@163.com</span><small>点击复制</small></span></button>
+            <button class="contact-letter" type="button"><span class="envelope-flap" aria-hidden="true"></span><span class="contact-slip"><strong>联系电话</strong><span class="contact-value">17363262263</span><small>点击复制</small></span></button>
+            <p class="contact-copy-status" role="status"></p>
+          </div>
+        </details>
+        <span class="watermark" aria-hidden="true">陆思达</span>
+      </div>
+    </section>
+
+  </main>
+  <template id="artwork-catalog">
+    <span data-file="assets/exhibit-15.jpg" data-number="15" data-width="2560" data-height="1097">通向云海建筑的长桥</span>
+    <span data-file="assets/exhibit-14.jpg" data-number="14" data-width="2560" data-height="1097">齿轮下的云上建筑</span>
+    <span data-file="assets/exhibit-13.jpg" data-number="13" data-width="2560" data-height="1437">云端机械钟盘</span>
+    <span data-file="assets/exhibit-27.jpg" data-number="27" data-width="1437" data-height="2560">云端背光中的青衣人物</span>
+    <span data-file="assets/exhibit-28.jpg" data-number="28" data-width="1437" data-height="2560">金色云隙前的侧身人物</span>
+    <span data-file="assets/exhibit-26.jpg" data-number="26" data-width="2560" data-height="1437">飞檐间升起的金色月环</span>
+    <span data-file="assets/exhibit-24.jpg" data-number="24" data-width="2560" data-height="1437">金环与红叶中的黑衣人物</span>
+    <span data-file="assets/exhibit-25.jpg" data-number="25" data-width="2560" data-height="1437">古建筑前回身的红衣人物</span>
+    <span data-file="assets/exhibit-23.jpg" data-number="23" data-width="2560" data-height="1437">雪地里人物面对机械巨物</span>
+    <span data-file="assets/exhibit-03.jpg" data-number="03" data-width="1437" data-height="2560">金色光环中的舞者</span>
+    <span data-file="assets/exhibit-07.jpg" data-number="07" data-width="1437" data-height="2560">红花前的银发人物</span>
+    <span data-file="assets/exhibit-21.jpg" data-number="21" data-width="1437" data-height="2560">红衣人与高大的对手</span>
+    <span data-file="assets/exhibit-22.jpg" data-number="22" data-width="1437" data-height="2560">蓝黑风暴里的持剑者</span>
+    <span data-file="assets/exhibit-12.jpg" data-number="12" data-width="2560" data-height="1437">人影与巨型机械骨架</span>
+    <span data-file="assets/exhibit-11.jpg" data-number="11" data-width="2560" data-height="1437">暴风云下的巨型机械</span>
+    <span data-file="assets/exhibit-08.jpg" data-number="08" data-width="2240" data-height="1504">桌面上的机械兽骨架</span>
+    <span data-file="assets/exhibit-09.jpg" data-number="09" data-width="2560" data-height="1437">实验室里的红眼机械兽</span>
+    <span data-file="assets/exhibit-04.jpg" data-number="04" data-width="1437" data-height="2560">冷光中的机械躯体</span>
+    <span data-file="assets/exhibit-06.jpg" data-number="06" data-width="1437" data-height="2560">雪中披风铠甲</span>
+    <span data-file="assets/exhibit-16.jpg" data-number="16" data-width="1437" data-height="2560">暖光下的人物素描式肖像</span>
+    <span data-file="assets/exhibit-17.jpg" data-number="17" data-width="1437" data-height="2560">带有机械义肢的侧坐人物</span>
+    <span data-file="assets/exhibit-18.jpg" data-number="18" data-width="1437" data-height="2560">窗前红发人物</span>
+    <span data-file="assets/exhibit-19.jpg" data-number="19" data-width="1437" data-height="2560">身穿金属护甲的红发人物</span>
+    <span data-file="assets/exhibit-20.jpg" data-number="20" data-width="1437" data-height="2560">蓝色光斑中的机械人物</span>
+    <span data-file="assets/exhibit-39.jpg" data-number="39" data-width="2560" data-height="1097">海浪与蓝色巨物</span>
+    <span data-file="assets/exhibit-34.jpg" data-number="34" data-width="2560" data-height="1437">蓝黑森林里浮现的巨物</span>
+    <span data-file="assets/exhibit-36.jpg" data-number="36" data-width="2560" data-height="1097">水面边抬头的巨型生物</span>
+    <span data-file="assets/exhibit-37.jpg" data-number="37" data-width="2560" data-height="1097">泛着紫光的圆形结构</span>
+    <span data-file="assets/exhibit-38.jpg" data-number="38" data-width="2560" data-height="1097">雷暴中撑地的巨物</span>
+    <span data-file="assets/exhibit-31.jpg" data-number="31" data-width="2560" data-height="1097">贴地疾冲的风暴镜头</span>
+    <span data-file="assets/exhibit-32.jpg" data-number="32" data-width="2560" data-height="1097">斜穿画面的战斗身影</span>
+    <span data-file="assets/exhibit-33.jpg" data-number="33" data-width="2560" data-height="1097">蓝色闪电里的动作镜头</span>
+    <span data-file="assets/exhibit-30.jpg" data-number="30" data-width="2560" data-height="1437">火星与风雪中的铠甲特写</span>
+    <span data-file="assets/exhibit-29.jpg" data-number="29" data-width="1437" data-height="2560">雪中持剑的铠甲人物</span>
+    <span data-file="assets/exhibit-35.jpg" data-number="35" data-width="1437" data-height="2560">深色风暴中的巨物竖幅</span>
+    <span data-file="assets/exhibit-01.jpg" data-number="01" data-width="2560" data-height="1437">花间静坐的白衣人物</span>
+    <span data-file="assets/exhibit-02.jpg" data-number="02" data-width="2560" data-height="1437">满月下的画室</span>
+    <span data-file="assets/exhibit-10.jpg" data-number="10" data-width="2560" data-height="1437">灯下的林间人物</span>
+    <span data-file="assets/exhibit-05.jpg" data-number="05" data-width="1437" data-height="2560">夜林中捧着光的人</span>
+    <span data-file="assets/exhibit-40.jpg" data-number="40" data-width="1437" data-height="2560">绿叶后的人物近景</span>
+    <span data-file="assets/exhibit-41.jpg" data-number="41" data-width="1437" data-height="2560">点状光影里的银发人物</span>
+    <span data-file="assets/exhibit-42.jpg" data-number="42" data-width="1437" data-height="2560">林窗边低头阅读的人</span>
+    <span data-file="assets/exhibit-43.jpg" data-number="43" data-width="1437" data-height="2560">暮色海边的蓝衣人物</span>
+    <span data-file="assets/exhibit-44.jpg" data-number="44" data-width="1437" data-height="2560">窗光里的白衣人物</span>
+    <span data-file="assets/exhibit-45.jpg" data-number="45" data-width="1437" data-height="2560">回望海面的蓝衣人物</span>
+  </template>
+  <footer class="footer">
+    <a href="#top">返回顶部 <span aria-hidden="true">↑</span></a>
+    <a class="archive-link" href="https://dcnj4mwdbfcq.feishu.cn/slides/NzVAsWFD2lsKC1dxUqKcjxU3nqe?from=from_copylink" target="_blank" rel="noopener">往期作品 <span aria-hidden="true">↗</span><span class="visually-hidden">（在新标签页打开）</span></a>
+  </footer>
+  <dialog id="art-viewer" class="viewer" aria-label="查看作品" aria-describedby="viewer-help" autofocus>
+    <p id="viewer-help" class="visually-hidden">滚轮或加减键缩放，放大后拖动查看细节，按 Escape 或点击图片外的空白退出。</p>
+    <img id="viewer-image" alt="" draggable="false">
+    <span class="watermark" aria-hidden="true">陆思达</span>
+  </dialog>
+  <dialog id="tree-viewer" class="viewer tree-viewer" aria-labelledby="tree-viewer-title" aria-describedby="tree-viewer-help" autofocus>
+    <h2 id="tree-viewer-title" class="visually-hidden"></h2>
+    <p id="tree-viewer-help" class="visually-hidden">点击画面或按空格播放和暂停，方向键左右快退和快进，按 Escape 或点击画面外围返回建木。</p>
+    <video playsinline preload="none" width="1600" height="900" controlslist="nodownload" draggable="false"></video>
+    <span class="watermark" aria-hidden="true">陆思达</span>
+    <p class="visually-hidden" role="status"></p>
+  </dialog>
+
+</body>
+</html>
