@@ -10,6 +10,12 @@ const viewer = document.querySelector("#tree-viewer");
 const video = viewer.querySelector("video");
 const viewerTitle = viewer.querySelector("h2");
 const viewerStatus = viewer.querySelector("[role=status]");
+const player = viewer.querySelector(".tree-player");
+const closeButton = viewer.querySelector(".tree-close");
+const toggleButton = viewer.querySelector(".tree-toggle");
+const seek = viewer.querySelector(".tree-seek");
+const elapsed = viewer.querySelector(".tree-elapsed");
+const duration = viewer.querySelector(".tree-duration");
 const catalog = [...section.querySelectorAll(".tree-project")];
 const markers = [...section.querySelectorAll(".tree-marker")];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -18,6 +24,44 @@ const { lerp, clamp } = T.MathUtils;
 const tau = Math.PI * 2;
 let tree;
 let currentProject = -1;
+
+function formatTime(seconds) {
+  return [Math.floor(seconds / 60), Math.floor(seconds % 60)]
+    .map(value => String(value).padStart(2, "0")).join(":");
+}
+
+function updateProgress() {
+  const total = video.duration;
+  const ready = Number.isFinite(total) && total > 0 && !video.error;
+  const time = ready ? clamp(video.currentTime, 0, total) : 0;
+  seek.disabled = !ready;
+  seek.max = ready ? total : 1;
+  seek.value = time;
+  seek.style.setProperty("--played", (ready ? 100 * time / total : 0) + "%");
+  elapsed.textContent = formatTime(time);
+  duration.textContent = ready ? formatTime(total) : "--:--";
+  seek.setAttribute("aria-valuetext", elapsed.textContent + " / " + duration.textContent);
+}
+
+function updateToggle() {
+  const playing = !video.paused && !video.ended;
+  toggleButton.toggleAttribute("data-playing", playing);
+  toggleButton.setAttribute("aria-label", playing ? "暂停" : video.ended ? "重新播放" : "播放");
+}
+
+closeButton.addEventListener("click", () => viewer.close());
+toggleButton.addEventListener("click", toggleVideo);
+seek.addEventListener("input", () => {
+  if (seek.disabled) return;
+  video.currentTime = seek.valueAsNumber;
+  updateProgress();
+});
+for (const name of ["timeupdate", "durationchange", "emptied", "error"]) {
+  video.addEventListener(name, updateProgress);
+}
+for (const name of ["play", "pause", "ended", "emptied"]) {
+  video.addEventListener(name, updateToggle);
+}
 
 function playVideo() {
   video.play().catch((error) => {
@@ -37,9 +81,11 @@ function openVideo(index) {
   viewerTitle.textContent = project.dataset.title;
   viewerStatus.textContent = "";
   video.setAttribute("aria-label", project.dataset.title);
-  video.style.removeProperty("--viewer-ratio");
+  player.style.removeProperty("--viewer-ratio");
   video.poster = project.dataset.poster;
   video.src = project.dataset.video;
+  updateProgress();
+  updateToggle();
   viewer.showModal();
   playVideo();
 }
@@ -62,17 +108,19 @@ viewer.addEventListener("click", (event) => {
 viewer.addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key === " " || event.key === "Enter") {
+    if (event.target.closest("button")) return;
     if (!event.repeat) toggleVideo();
   } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && Number.isFinite(video.duration)) {
     const seconds = event.key === "ArrowLeft" ? -5 : 5;
     video.currentTime = clamp(video.currentTime + seconds, 0, video.duration);
+    updateProgress();
   } else {
     return;
   }
   event.preventDefault();
 });
 video.addEventListener("loadedmetadata", () => {
-  if (video.videoHeight) video.style.setProperty("--viewer-ratio", video.videoWidth / video.videoHeight);
+  if (video.videoHeight) player.style.setProperty("--viewer-ratio", video.videoWidth / video.videoHeight);
 });
 video.addEventListener("playing", () => { viewerStatus.textContent = ""; });
 video.addEventListener("error", () => {

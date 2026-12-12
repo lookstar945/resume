@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="视觉设计、动态影像与互动实验作品集。">
   <title>陆思达 · 作品集</title>
-  <link rel="stylesheet" href="style.css?v=paper-wings">
-  <script src="gallery.js?v=paper-wings" defer></script>
+  <link rel="stylesheet" href="style.css?v=tree-controls-1">
+  <script src="gallery.js?v=tree-controls-1" defer></script>
 </head>
 <body id="top">
   <header class="site-header">
@@ -274,10 +274,26 @@
     <img id="viewer-image" alt="" draggable="false">
     <span class="watermark" aria-hidden="true">陆思达</span>
   </dialog>
-  <dialog id="tree-viewer" class="viewer tree-viewer" aria-labelledby="tree-viewer-title" aria-describedby="tree-viewer-help" autofocus>
+  <dialog id="tree-viewer" class="viewer tree-viewer" aria-labelledby="tree-viewer-title" aria-describedby="tree-viewer-help">
     <h2 id="tree-viewer-title" class="visually-hidden"></h2>
-    <p id="tree-viewer-help" class="visually-hidden">点击画面或按空格播放和暂停，方向键左右快退和快进，按 Escape 或点击画面外围返回建木。</p>
-    <video playsinline preload="none" width="1600" height="900" controlslist="nodownload" draggable="false"></video>
+    <p id="tree-viewer-help" class="visually-hidden">点击画面或按空格播放和暂停，拖动进度条跳转，左右方向键快退或快进五秒。点击关闭按钮、画面外围或按 Escape 返回建木。</p>
+    <button class="tree-close" type="button" aria-label="关闭视频" title="关闭视频 (Esc)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </button>
+    <div class="tree-player">
+      <video playsinline preload="none" width="1600" height="900" controlslist="nodownload" draggable="false"></video>
+      <div class="tree-playbar">
+        <button class="tree-toggle" type="button" autofocus aria-label="播放">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path class="play-icon" d="M4 2l13 8-13 8Z"/>
+            <path class="pause-icon" d="M4 3h4v14H4zM12 3h4v14h-4z"/>
+          </svg>
+        </button>
+        <span class="tree-elapsed">00:00</span>
+        <input class="tree-seek" type="range" min="0" max="1" step="any" value="0" aria-label="播放进度" disabled>
+        <span class="tree-duration">--:--</span>
+      </div>
+    </div>
     <span class="watermark" aria-hidden="true">陆思达</span>
     <p class="visually-hidden" role="status"></p>
   </dialog>
