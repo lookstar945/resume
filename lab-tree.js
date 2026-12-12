@@ -117,6 +117,7 @@ function playRendition(high, at, resume, localOnly = false) {
   if (resume) playVideo();
 }
 quality.addEventListener("click", () => {
+  video.dataset.manual = "true";
   if (currentProject >= 0 && !quality.hidden) playRendition(quality.dataset.high !== "true", video.readyState ? video.currentTime : wantedTime, !video.paused);
 });
 viewer.addEventListener("close", () => { sourceVersion++; quality.hidden = true; });
@@ -144,6 +145,7 @@ function openVideo(index) {
   player.style.removeProperty("--viewer-ratio");
   video.poster = project.dataset.poster;
   quality.hidden = !hasVariant(project);
+  video.dataset.manual = "false";
   const dataSaver = navigator.connection?.saveData || /^(slow-2g|2g|3g)$/.test(navigator.connection?.effectiveType);
   playRendition(!quality.hidden && !dataSaver, 0, false);
   wantedPlayback = true;

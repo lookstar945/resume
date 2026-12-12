@@ -33,15 +33,33 @@ window.portfolioMedia = (() => {
     return fetch(local(url),init);
   }
   function watchdog(video, fallback) {
-    let timeout;
-    const clear = () => clearTimeout(timeout);
+    let timeout, notice, lastByte;
+    video.addEventListener('progress',()=>{lastByte=performance.now()});
+    const host=video.closest('.tree-player');
+    const clear = () => {
+      clearTimeout(timeout);
+      clearTimeout(notice);
+      host?.removeAttribute('data-buffering');
+    };
     const arm = () => {
       clear();
+      if (host && video.getAttribute('src')) {
+        notice=setTimeout(() => {
+          if (video.readyState < 3 && (!video.paused || !video.readyState)) host.setAttribute('data-buffering','正在缓冲…');
+        },1500);
+      }
       if (video.src.startsWith(root+'/') && (!video.paused || video.readyState < 1)) {
         const address = video.src;
-        timeout = setTimeout(() => {
-          if (address === video.src && video.readyState < 3 && (!video.paused || video.readyState < 1)) fallback();
-        }, 10000);
+        lastByte=performance.now();
+        const cutoff=video.dataset.manual==='true'?90000:18000;
+        const check = () => {
+          if (address === video.src && video.readyState < 3 && (!video.paused || video.readyState < 1)) {
+            const remaining=cutoff-(performance.now()-lastByte);
+            if(remaining>0)timeout=setTimeout(check,remaining+1);
+            else fallback();
+          }
+        };
+        timeout = setTimeout(check,cutoff);
       }
     };
     for (const event of ['loadstart','waiting','seeking','stalled']) video.addEventListener(event,arm);
@@ -501,7 +519,7 @@ fruitBook.addEventListener("keydown", (event) => {
 });
 let labModule;
 function loadLab() {
-  labModule ??= import("./app.js?v=r2-paper-30").catch((error) => {
+  labModule ??= import("./app.js?v=r2-paper-31").catch((error) => {
     labModule = undefined;
     labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，请在果实图鉴中重试。";
     console.warn("建木脚本加载失败", error);
@@ -818,6 +836,7 @@ function setFilmSource(at, play, localOnly = false) {
   if (play) playFilm();
 }
 filmQuality.addEventListener("click", () => {
+  player.dataset.manual = "true";
   highQuality = !highQuality;
   setFilmSource(player.readyState ? player.currentTime : pendingPosition, !player.paused);
 });
@@ -859,6 +878,7 @@ function loadFilm(index) {
     if (focused) screeningButtons[index].focus({ preventScroll: true });
     centerReel(index, true);
   }
+  player.dataset.manual = "false";
   filmQuality.hidden = !highQualityFilms.has(screeningButtons[index].dataset.film) || !window.portfolioMedia.available(film.src.replace(".mp4", "-hq.mp4"));
   setFilmSource(0, false);
 }

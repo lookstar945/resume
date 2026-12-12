@@ -1841,3 +1841,6 @@ html:has(dialog[open]) { overflow: hidden; }
 
 #cinema-quality[hidden], .tree-quality[hidden] { display: none; }
 @media (max-width:460px) { .player-bar { gap: 2px; } .player-bar .cinema-control { padding-inline: 2px; } }
+
+.tree-player {position:relative}
+.tree-player[data-buffering]::after { content:attr(data-buffering); position:absolute; left:50%; top:calc(50% - 26px); transform:translate(-50%,-50%); pointer-events:none; color:#fff4d5; font-size:14px; letter-spacing:.08em; background:#07140ee0; padding:9px 16px; border-radius:4px; }
