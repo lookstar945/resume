@@ -445,7 +445,7 @@ fruitBook.addEventListener("keydown", (event) => {
 });
 let labModule;
 function loadLab() {
-  labModule ??= import("./app.js?v=museum-2").catch((error) => {
+  labModule ??= import("./app.js?v=museum-3").catch((error) => {
     labModule = undefined;
     labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，请在果实图鉴中重试。";
     console.warn("建木脚本加载失败", error);
@@ -627,7 +627,7 @@ const cinemaStatus = document.querySelector("#cinema-status");
 const films = screeningButtons.map((button) => ({
   title: button.querySelector("strong").textContent,
   thumbnail: button.querySelector("img").getAttribute("src"),
-  src: "assets/cinema-" + button.dataset.film + ".mp4",
+  src: "assets/cinema-" + button.dataset.film + ".mp4?v=hd3",
   poster: "assets/cinema-" + button.dataset.film + ".jpg?v=posters3",
   duration: button.querySelector("small").textContent,
 }));
