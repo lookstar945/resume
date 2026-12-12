@@ -20,6 +20,7 @@ for (const type of ["contextmenu", "dragstart"]) {
 const works = [...document.querySelector("#artwork-catalog").content.children].map((item) => ({
   ...item.dataset,
   description: item.textContent.trim(),
+  thumb: item.dataset.file.split(".jpg")[0] + "-thumb.jpg",
   preview: item.dataset.file.replace(".jpg", "-small.jpg"),
 }));
 
@@ -84,7 +85,7 @@ function createThumbnail(work, index) {
   img.loading = "lazy";
   img.decoding = "async";
   img.alt = work.description;
-  img.src = work.preview;
+  img.src = work.thumb;
   img.draggable = false;
   button.append(img, number(index + 1));
   return button;
@@ -116,8 +117,8 @@ function createFrame(index, main) {
   frame.style.setProperty("--frame-ratio", Number(work.width) / Number(work.height));
   frame.setAttribute("aria-label", (main ? "打开" : "聚焦") + "第 " + (index + 1) + " 张作品，" + work.description);
   img.decoding = "async";
-  if (!main) img.fetchPriority = "low";
-  img.src = work.preview;
+  img.fetchPriority = main ? "high" : "low";
+  img.src = main ? work.preview : work.thumb;
   img.width = Number(work.width);
   img.height = Number(work.height);
   img.alt = work.description;
@@ -495,7 +496,56 @@ function zoomViewer(scale, x = viewer.clientWidth / 2, y = viewer.clientHeight /
   placeViewerImage(anchorX + (viewerX - anchorX) * factor, anchorY + (viewerY - anchorY) * factor);
 }
 
+let detailRequest;
+let detailURL;
+function releaseDetail() {
+  detailRequest?.abort();
+  if (detailURL) URL.revokeObjectURL(detailURL);
+  detailURL = null;
+}
+
+// Keep successfully received bytes across dropped connections. A server that
+// ignores the Range header returns a complete 200 response, so start over.
+async function loadDetail(file, signal) {
+  const chunks = [];
+  let received = 0;
+  let total = 0;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const headers = received ? { Range: "bytes=" + received + "-" } : {};
+      const response = await fetch(file, { headers, signal, priority: "high" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      if (response.status === 206) {
+        const range = response.headers.get("Content-Range")?.match(/^bytes (\d+)-\d+\/(\d+)$/);
+        if (!range || Number(range[1]) !== received) throw new Error("Unexpected image range");
+        total = Number(range[2]);
+      } else {
+        received = chunks.length = 0;
+        total = Number(response.headers.get("Content-Length"));
+      }
+      if (!response.body) return response.blob();
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (signal.aborted) throw signal.reason;
+        received += value.byteLength;
+        chunks.push(value);
+        if (total) nativeButton.textContent = Math.min(99, Math.floor(received * 100 / total)) + "%";
+      }
+      if (total && received !== total) throw new Error("Incomplete image");
+      return new Blob(chunks, { type: "image/jpeg" });
+    } catch (error) {
+      if (signal.aborted || attempt === 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+    }
+  }
+}
+
 async function openWork(index) {
+  releaseDetail();
+  detailRequest = new AbortController();
+  const { signal } = detailRequest;
   enlargedIndex = wrap(index);
   const requestedIndex = enlargedIndex;
   const work = works[enlargedIndex];
@@ -504,22 +554,35 @@ async function openWork(index) {
   viewerImage.style.setProperty("--viewer-ratio", Number(work.width) / Number(work.height));
   nativeWidth = 0;
   nativeButton.disabled = true;
+  nativeButton.textContent = "0%";
+  nativeButton.title = "正在加载原图";
+  nativeButton.setAttribute("aria-label", nativeButton.title);
   viewerImage.src = work.preview;
   if (!viewer.open) viewer.showModal();
   zoomViewer(1);
   updateAutoplay();
   const full = new Image();
-  full.src = work.file;
   try {
+    const blob = await loadDetail(work.file, signal);
+    if (signal.aborted) return;
+    detailURL = URL.createObjectURL(blob);
+    full.src = detailURL;
     await full.decode();
-    if (viewer.open && enlargedIndex === requestedIndex) {
+    if (!signal.aborted && viewer.open && enlargedIndex === requestedIndex) {
       viewerImage.src = full.src;
       nativeWidth = full.naturalWidth;
+      nativeButton.textContent = "1:1";
+      nativeButton.title = "按原始像素查看";
+      nativeButton.setAttribute("aria-label", nativeButton.title);
       nativeButton.disabled = false;
       nativeButton.setAttribute("aria-pressed", String(Math.abs(originalScale() - viewerScale) < .0001));
     }
   } catch {
-    // Keep the preview visible on slow or interrupted connections.
+    if (signal.aborted) return;
+    nativeButton.disabled = false;
+    nativeButton.textContent = "重试";
+    nativeButton.title = "重新加载原图";
+    nativeButton.setAttribute("aria-label", nativeButton.title);
   }
 }
 
@@ -531,9 +594,13 @@ viewer.querySelector(".art-prev").addEventListener("click", () => openWork(enlar
 viewer.querySelector(".art-next").addEventListener("click", () => openWork(enlargedIndex + 1));
 viewer.querySelector(".art-zoom").addEventListener("click", () => zoomViewer(viewerScale > 1 ? 1 : 2));
 nativeButton.addEventListener("click", () => {
+  if (!nativeWidth) return openWork(enlargedIndex);
   zoomViewer(nativeButton.getAttribute("aria-pressed") === "true" ? 1 : originalScale());
 });
 viewer.addEventListener("close", () => {
+  if (viewer.open) return;
+  releaseDetail();
+  viewerImage.removeAttribute("src");
   fingers.clear();
   pinch = null;
   delete viewer.dataset.panning;
