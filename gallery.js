@@ -331,7 +331,7 @@ stage.dataset.intro = "";
 const labSection = document.querySelector("#lab");
 let labModule;
 function loadLab() {
-  labModule ??= import("./app.js?v=tree-controls-1").catch((error) => {
+  labModule ??= import("./app.js?v=tree-controls-2").catch((error) => {
     labModule = undefined;
     labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，点选下方项目可重试。";
     console.warn("建木脚本加载失败", error);

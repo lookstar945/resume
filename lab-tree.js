@@ -24,6 +24,7 @@ const { lerp, clamp } = T.MathUtils;
 const tau = Math.PI * 2;
 let tree;
 let currentProject = -1;
+let scrubbing = false;
 
 function formatTime(seconds) {
   return [Math.floor(seconds / 60), Math.floor(seconds % 60)]
@@ -33,10 +34,10 @@ function formatTime(seconds) {
 function updateProgress() {
   const total = video.duration;
   const ready = Number.isFinite(total) && total > 0 && !video.error;
-  const time = ready ? clamp(video.currentTime, 0, total) : 0;
+  const time = ready ? clamp(scrubbing ? seek.valueAsNumber : video.currentTime, 0, total) : 0;
   seek.disabled = !ready;
   seek.max = ready ? total : 1;
-  seek.value = time;
+  if (!scrubbing) seek.value = time;
   seek.style.setProperty("--played", (ready ? 100 * time / total : 0) + "%");
   elapsed.textContent = formatTime(time);
   duration.textContent = ready ? formatTime(total) : "--:--";
@@ -52,10 +53,21 @@ function updateToggle() {
 closeButton.addEventListener("click", () => viewer.close());
 toggleButton.addEventListener("click", toggleVideo);
 seek.addEventListener("input", () => {
-  if (seek.disabled) return;
-  video.currentTime = seek.valueAsNumber;
+  // Preview the time locally. Only fetch a new video range on release.
+  scrubbing = true;
   updateProgress();
 });
+seek.addEventListener("change", () => {
+  scrubbing = false;
+  if (!seek.disabled) video.currentTime = seek.valueAsNumber;
+  updateProgress();
+});
+function cancelScrub() {
+  scrubbing = false;
+  updateProgress();
+}
+seek.addEventListener("pointercancel", cancelScrub);
+seek.addEventListener("blur", cancelScrub);
 for (const name of ["timeupdate", "durationchange", "emptied", "error"]) {
   video.addEventListener(name, updateProgress);
 }
@@ -128,6 +140,7 @@ video.addEventListener("error", () => {
 });
 viewer.addEventListener("close", () => {
   if (viewer.open) return;
+  scrubbing = false;
   video.pause();
   video.removeAttribute("src");
   video.load();
