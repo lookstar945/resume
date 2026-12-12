@@ -1,12 +1,17 @@
 
 const stage = document.querySelector("#gallery-scene");
 const viewport = document.querySelector("#gallery-viewport");
+const overview = document.querySelector("#art-index");
+const indexGrid = overview.querySelector(".index-grid");
+const galleryToggle = document.querySelector("#gallery-toggle");
+const galleryIndex = document.querySelector("#gallery-index");
+const galleryCounter = document.querySelector(".gallery-counter");
 const galleryStatus = document.querySelector("#gallery-status");
 const viewer = document.querySelector("#art-viewer");
 const viewerImage = document.querySelector("#viewer-image");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const pointerMotion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-const viewOnlyMedia = ".gallery-frame, #viewer-image, #cinema-player, .screening img, #tree-viewer video";
+const viewOnlyMedia = ".index-grid img, .gallery-frame, #viewer-image, #cinema-player, .screening img, #tree-viewer video";
 for (const type of ["contextmenu", "dragstart"]) {
   document.addEventListener(type, (event) => {
     if (event.target.closest(viewOnlyMedia)) event.preventDefault();
@@ -19,6 +24,7 @@ const works = [...document.querySelector("#artwork-catalog").content.children].m
 }));
 
 let current = 0;
+let autoplay = !reducedMotion.matches;
 let stageVisible = false;
 let stageHovered = false;
 let timer;
@@ -38,16 +44,64 @@ let incomingWash = stage.querySelector(".gallery-background.is-incoming");
 
 const wrap = (index, length = works.length) => ((index % length) + length) % length;
 const number = (index) => String(index).padStart(2, "0");
+let cardAspect = 1.7;
 const travelRatio = .62;
 const orbitSlots = [-3, -2, -1, 0, 1, 2, 3];
 
+function updateCounter() {
+  galleryIndex.textContent = number(current + 1);
+  galleryCounter.style.setProperty("--fraction", (current + 1) / works.length);
+}
+document.querySelector("#gallery-total").textContent = number(works.length);
+updateCounter();
+
 function updateAutoplay() {
   clearTimeout(timer);
-  if (!reducedMotion.matches && stageVisible && !document.hidden && !viewer.open && !gesture && !transition &&
-      !stageHovered && !stage.matches(":focus-within")) {
-    timer = setTimeout(() => playNext(1, false), 5200);
+  const label = autoplay ? "暂停轮播" : "开始轮播";
+  galleryToggle.title = label;
+  galleryToggle.setAttribute("aria-label", label);
+  galleryToggle.toggleAttribute("data-paused", !autoplay);
+  if (autoplay && stageVisible && !document.hidden && !viewer.open && !overview.open &&
+      !gesture && !transition && !stageHovered && !stage.matches(":focus-within")) {
+    timer = setTimeout(() => playNext(1, false), 6000);
   }
 }
+galleryToggle.addEventListener("click", () => {
+  autoplay = !autoplay;
+  updateAutoplay();
+});
+document.querySelector("#gallery-prev").addEventListener("click", () => playNext(-1));
+document.querySelector("#gallery-next").addEventListener("click", () => playNext(1));
+
+function createThumbnail(work, index) {
+  const button = document.createElement("button");
+  const img = document.createElement("img");
+  button.type = "button";
+  button.dataset.index = index;
+  img.loading = "lazy";
+  img.decoding = "async";
+  img.alt = work.description;
+  img.src = work.preview;
+  img.draggable = false;
+  button.append(img, number(index + 1));
+  return button;
+}
+
+document.querySelector(".index-open").addEventListener("click", () => {
+  if (!indexGrid.childElementCount) indexGrid.replaceChildren(...works.map(createThumbnail));
+  indexGrid.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  const selected = indexGrid.children[current];
+  selected.setAttribute("aria-current", "true");
+  overview.showModal();
+  selected.scrollIntoView({ block: "center", behavior: "instant" });
+  updateAutoplay();
+});
+overview.querySelector(".index-bar button").addEventListener("click", () => overview.close());
+overview.addEventListener("close", updateAutoplay);
+indexGrid.addEventListener("click", (event) => {
+  const item = event.target.closest("button");
+  if (item) openWork(Number(item.dataset.index));
+});
 
 function createFrame(index, main) {
   const work = works[index];
@@ -85,21 +139,44 @@ function renderPanel(panel, index, initialFrame) {
   positionOrbit(cards);
 }
 
+// Compress the orbit around a portrait so that its neighbours stay in reach.
 function positionOrbit(cards, progress = 0) {
+  const centre = cards[3];
+  const next = cards[3 + Math.sign(progress)];
+  const proportion = (card) => {
+    const work = works[card.dataset.frame];
+    return Math.min(1, work.width / work.height / cardAspect);
+  };
+  const focused = proportion(centre) + (proportion(next) - proportion(centre)) * Math.abs(progress);
   for (const card of cards) {
     const slot = Number(card.dataset.slot) - progress;
     const side = Math.sign(slot);
     const distance = Math.abs(slot);
-    card.style.setProperty("--seat-x", side * (66 * distance - 1.4 * distance ** 2) + "%");
-    card.style.setProperty("--seat-y", (5 * distance) + "%");
-    card.style.setProperty("--seat-z", -(165 * distance + 34 * distance ** 2));
-    card.style.setProperty("--seat-angle", (-side * Math.min(49, 29 * distance)) + "deg");
-    card.style.opacity = Math.max(0, Math.min(1, (2.85 - distance) * .47));
+    const step = 28 + 46 * focused + 13 * (proportion(card) - .5);
+    card.style.setProperty("--seat-x", side * (step * Math.min(1, distance) + 49 * Math.max(0, distance - 1)) + "%");
+    card.style.setProperty("--seat-y", (2 * distance) + "%");
+    card.style.setProperty("--seat-z", -(205 * distance + 38 * distance ** 2));
+    card.style.setProperty("--seat-angle", (-side * Math.min(50, 31 * distance)) + "deg");
+    card.style.opacity = Math.max(0, 1 - distance * .43);
   }
 }
 
 function setWash(element, index) {
   element.style.setProperty("--gallery-wash", 'url("' + works[index].preview.replace("-small.jpg", "-wash.jpg") + '")');
+}
+
+// Start with the lightweight previews. Load the original only when it adds visible detail.
+function refineMainImage() {
+  const image = currentPanel.querySelector(".is-main img");
+  const { file: source, width, height } = works[current];
+  const pixels = Math.max(image.offsetWidth / width, image.offsetHeight / height) * Math.max(width, height);
+  if (navigator.connection?.saveData || image.getAttribute("src") === source ||
+      pixels * window.devicePixelRatio <= 680) return;
+  const original = new Image();
+  original.src = source;
+  original.decode().then(() => {
+    if (currentPanel.contains(image)) image.src = source;
+  }).catch(() => {});
 }
 
 function prepareTransition(index, direction) {
@@ -144,6 +221,7 @@ function finishTransition() {
   if (commit) {
     const restoreFocus = currentPanel.contains(document.activeElement);
     current = index;
+    updateCounter();
     currentPanel.classList.replace("is-current", "is-incoming");
     incomingPanel.classList.replace("is-incoming", "is-current");
     currentPanel.inert = true;
@@ -154,6 +232,7 @@ function finishTransition() {
     [currentWash, incomingWash] = [incomingWash, currentWash];
     currentWash.classList.replace("is-incoming", "is-current");
     incomingWash.classList.replace("is-current", "is-incoming");
+    refineMainImage();
     if (restoreFocus) currentPanel.querySelector(".is-main").focus({ preventScroll: true });
     if (announce) {
       galleryStatus.textContent = "第 " + (current + 1) + " 张，共 " + works.length + " 张。" + works[current].description;
@@ -286,6 +365,15 @@ function endSwipe(event) {
   settleTransition(commit, true);
 }
 
+// A horizontal fling belongs to the carousel. Let vertical scrolling and pinch zoom pass through.
+function claimHorizontalSwipe(element) {
+  element.addEventListener("touchmove", (event) => {
+    if (event.cancelable && event.touches.length === 1 && element.hasAttribute("data-dragging")) {
+      event.preventDefault();
+    }
+  }, { passive: false });
+}
+claimHorizontalSwipe(stage);
 stage.addEventListener("pointerup", endSwipe);
 stage.addEventListener("pointercancel", endSwipe);
 stage.addEventListener("lostpointercapture", (event) => {
@@ -322,11 +410,20 @@ new IntersectionObserver(([entry]) => {
 }, { threshold: .4 }).observe(stage);
 document.addEventListener("visibilitychange", updateAutoplay);
 reducedMotion.addEventListener("change", (event) => {
+  if (event.matches) autoplay = false;
   if (event.matches && !gesture?.dragging) finishTransition();
   updateAutoplay();
 });
 renderPanel(currentPanel, current, currentPanel.querySelector(".is-main"));
 stage.dataset.intro = "";
+new ResizeObserver(() => {
+  const frame = currentPanel.querySelector(".is-main");
+  cardAspect = frame.offsetWidth / Math.max(1, frame.offsetHeight);
+  if (!transition) {
+    positionOrbit(currentPanel.children);
+    refineMainImage();
+  }
+}).observe(viewport);
 
 const labSection = document.querySelector("#lab");
 let labModule;
@@ -367,6 +464,7 @@ function zoomViewer(scale, x = viewer.clientWidth / 2, y = viewer.clientHeight /
   const anchorY = y - viewer.clientHeight / 2;
   viewerScale = nextScale;
   viewer.toggleAttribute("data-zoomed", nextScale > 1);
+  viewer.querySelector(".art-zoom").setAttribute("aria-label", nextScale > 1 ? "还原图片" : "放大图片");
   placeViewerImage(anchorX + (viewerX - anchorX) * factor, anchorY + (viewerY - anchorY) * factor);
 }
 
@@ -374,6 +472,7 @@ async function openWork(index) {
   enlargedIndex = wrap(index);
   const requestedIndex = enlargedIndex;
   const work = works[enlargedIndex];
+  viewer.querySelector(".art-position").textContent = number(enlargedIndex + 1) + " / " + works.length;
   viewerImage.alt = work.description;
   viewerImage.style.setProperty("--viewer-ratio", Number(work.width) / Number(work.height));
   viewerImage.src = work.preview;
@@ -393,7 +492,19 @@ async function openWork(index) {
 viewer.addEventListener("click", (event) => {
   if (event.target === viewer) viewer.close();
 });
-viewer.addEventListener("close", updateAutoplay);
+viewer.querySelector(".art-close").addEventListener("click", () => viewer.close());
+viewer.querySelector(".art-prev").addEventListener("click", () => openWork(enlargedIndex - 1));
+viewer.querySelector(".art-next").addEventListener("click", () => openWork(enlargedIndex + 1));
+viewer.querySelector(".art-zoom").addEventListener("click", () => zoomViewer(viewerScale > 1 ? 1 : 2));
+viewer.addEventListener("close", () => {
+  if (overview.open) {
+    indexGrid.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    indexGrid.children[enlargedIndex].setAttribute("aria-current", "true");
+    indexGrid.children[enlargedIndex].focus();
+  }
+  if (enlargedIndex !== current) focusWork(enlargedIndex);
+  updateAutoplay();
+});
 viewer.addEventListener("wheel", (event) => {
   event.preventDefault();
   const deltaMode = event.deltaMode;
@@ -486,12 +597,10 @@ function updateReelLabel(index) {
   deck.style.setProperty("--record-art", `url("${films[index].thumbnail}")`);
 }
 
-function nearestReelButton() {
-  const center = reel.scrollLeft + reel.clientWidth / 2;
-  return screeningButtons.reduce((nearest, button) => {
-    const distance = (item) => Math.abs(item.offsetLeft + item.offsetWidth / 2 - center);
-    return distance(button) < distance(nearest) ? button : nearest;
-  });
+function dragSelection(travel) {
+  const stride = screeningButtons[1].offsetLeft - screeningButtons[0].offsetLeft;
+  const steps = Math.round(travel / Math.max(1, stride));
+  return screeningButtons[Math.min(films.length - 1, Math.max(0, currentFilm - steps))];
 }
 
 function revealFilm() {
@@ -516,6 +625,8 @@ function loadFilm(index) {
   player.poster = film.poster;
   player.setAttribute("aria-label", film.title);
   filmTitle.textContent = film.title;
+  document.querySelector("#cinema-counter").textContent = number(index + 1) + " / " + number(films.length);
+  document.querySelector("#cinema-film-role").textContent = screeningButtons[index].dataset.role || "";
   if (!reelPointer?.dragging) updateReelLabel(index);
   cinemaTime.value = "0:00 / " + film.duration;
   screeningButtons.forEach((button, position) => {
@@ -573,7 +684,7 @@ function updateFilmControls() {
   playButton.setAttribute("aria-label", active ? "暂停" : "播放");
   if (active && playOverlay === document.activeElement) playButton.focus({ preventScroll: true });
   playOverlay.hidden = active;
-  sound.textContent = player.muted ? "开声音" : "静音";
+  sound.textContent = player.muted ? "开启声音" : "静音";
   const duration = Number.isFinite(player.duration) ? player.duration : 0;
   seek.disabled = !duration;
   seek.max = duration || 1;
@@ -622,7 +733,7 @@ reel.addEventListener("pointermove", (event) => {
     reel.setPointerCapture(event.pointerId);
   }
   reel.scrollLeft = reelPointer.left - travel;
-  setReelPreview(nearestReelButton());
+  setReelPreview(dragSelection(travel));
 });
 
 function finishReelDrag(event) {
@@ -638,6 +749,7 @@ function finishReelDrag(event) {
   else centerReel(currentFilm, true);
 }
 
+claimHorizontalSwipe(reel);
 reel.addEventListener("pointerup", finishReelDrag);
 reel.addEventListener("pointercancel", finishReelDrag);
 reel.addEventListener("pointerleave", (event) => {
@@ -718,71 +830,26 @@ reducedMotion.addEventListener("change", (event) => {
   syncCinema();
 });
 const about = document.querySelector("#about");
-const aboutProjects = about.querySelector(".about-projects");
 const aboutMasthead = about.querySelector(".about-masthead");
-const aboutTitle = about.querySelector("#about-title");
-const projectTitles = [...aboutProjects.querySelectorAll("strong")];
-for (const title of projectTitles) {
-  const segments = title.textContent.match(/[\p{Script=Latin}\p{Number}]+|《.|.》|\s+|./gu) ?? [];
-  let index = 0;
-  title.replaceChildren(...segments.map((segment) => {
-    if (!segment.trim()) return document.createTextNode(segment);
-    const letter = document.createElement("span");
-    letter.dataset.glyph = segment;
-    letter.style.setProperty("--letter-index", index++);
-    letter.textContent = segment;
-    return letter;
-  }));
-}
-const aboutReveal = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (entry.intersectionRatio >= .38) entry.target.setAttribute("data-visible", "");
-    else if (!entry.isIntersecting) entry.target.removeAttribute("data-visible");
-  }
-}, { threshold: [0, .38] });
-aboutReveal.observe(aboutMasthead);
-projectTitles.forEach((title) => aboutReveal.observe(title.closest("li")));
-
-for (const title of [aboutTitle, ...projectTitles]) {
-  const letters = [...title.querySelectorAll(":scope > [data-glyph]")];
-  let previousLetter;
-  for (const letter of letters) {
-    const rays = document.createElement("i");
-    rays.className = "about-type-rays";
-    rays.setAttribute("aria-hidden", "true");
-    letter.append(rays);
-  }
-  function burstAt(event) {
-    if (!pointerMotion.matches || event.pointerType === "touch") return;
-    const rect = title.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    let nearest;
-    let distance = Infinity;
-    for (const letter of letters) {
-      const dx = x - letter.offsetLeft - letter.offsetWidth / 2;
-      const dy = y - letter.offsetTop - letter.offsetHeight / 2;
-      const candidate = Math.abs(dx) + 2.4 * Math.abs(dy);
-      if (candidate < distance) {
-        nearest = letter;
-        distance = candidate;
-      }
+about.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-screening], [data-project]");
+  if (!button) return;
+  if (button.dataset.screening) {
+    const index = screeningButtons.findIndex((film) => film.dataset.film === button.dataset.screening);
+    if (index < 0) return;
+    document.querySelector("#cinema").scrollIntoView({ behavior: "instant" });
+    playButton.focus({ preventScroll: true });
+    selectFilm(index);
+  } else {
+    const project = [...labSection.querySelectorAll(".tree-project")].find((item) => item.dataset.title === button.dataset.project);
+    if (project) {
+      document.querySelector("#tree-viewer").addEventListener("close", () => {
+        queueMicrotask(() => button.focus({ preventScroll: true }));
+      }, { once: true });
+      project.click();
     }
-    if (!nearest || nearest === previousLetter) return;
-    previousLetter = nearest;
-    const centeredX = x - nearest.offsetLeft - nearest.offsetWidth / 2;
-    nearest.style.setProperty("--impact-direction", centeredX < 0 ? 1 : -1);
-    nearest.setAttribute("data-impact", "");
   }
-  title.addEventListener("pointerenter", burstAt);
-  title.addEventListener("pointermove", burstAt);
-  title.addEventListener("pointerleave", () => { previousLetter = null; });
-  const clearImpact = (event) => {
-    if (event.animationName === "about-pointer-pop") event.target.removeAttribute("data-impact");
-  };
-  title.addEventListener("animationend", clearImpact);
-  title.addEventListener("animationcancel", clearImpact);
-}
+});
 
 const badge = aboutMasthead.querySelector(".about-badge");
 const badgeSwing = aboutMasthead.querySelector(".about-badge-swing");
@@ -926,8 +993,9 @@ function syncLetters() {
   }
 
   const scene = letterbox.closest(".contact-scene").getBoundingClientRect();
-  const slotX = scene.left + scene.width * (1273 / 1672);
-  const slotY = scene.top + scene.width * (436 / 1672);
+  const slot = letterboxTrigger.getBoundingClientRect();
+  const slotX = slot.left + slot.width / 2;
+  const slotY = slot.top;
   const destinations = letters.map((letter) => letter.getBoundingClientRect());
   const gentle = reducedMotion.matches;
   contactLetters.inert = true;
@@ -1017,18 +1085,12 @@ const rulerTicks = Array.from({ length: 101 }, (_, index) => {
   const tick = document.createElement("span");
   tick.className = "ruler-tick";
   tick.style.setProperty("--tick-index", index);
-  if (index % 5 === 0) {
-    const label = document.createElement("b");
-    label.textContent = index;
-    tick.dataset.major = "";
-    tick.append(label);
-  }
+  if (index % 5 === 0) tick.dataset.major = "";
   return tick;
 });
 ruler.querySelector(".ruler-ticks").replaceChildren(...rulerTicks);
 
 let chapterStarts = [];
-let chapterWidths = [];
 let scrollDistance = 0;
 let scrollHeight = 0;
 let viewportHeight = 0;
@@ -1054,29 +1116,12 @@ function mixRuler(from, to, progress) {
   return from + (to - from) * progress;
 }
 
-function renderChapters(scrolled) {
-  const firstRow = 42;
-  const rowGap = 24;
-  const lastRow = viewportHeight - headerOffset - 30;
+function renderChapters() {
+  if (!mapAmount) return;
   rulerLinks.forEach((link, index) => {
-    const isActive = index === currentChapter;
-    const sectionY = chapterStarts[index] - scrolled;
-    const rowY = firstRow + index * rowGap;
-    const future = index > currentChapter;
-    const nextPinned = index === currentChapter + 1 ? rowY + rowGap : rowY;
-    const remaining = chapterWidths.slice(index).reduce((height, width) => height + width * .56 + 8, 0);
-    const riseStart = Math.max(nextPinned, lastRow - remaining + 18);
-    const unfold = future ? clampRuler((rowY + 155 - sectionY) / 155) : 1;
-    const rotationOffset = reducedMotion.matches ? 0 : chapterWidths[index] * .28;
-    const alongRail = Math.min(riseStart, Math.max(nextPinned, sectionY - rotationOffset));
-    const labelY = mixRuler(alongRail, rowY, unfold);
-    const turn = reducedMotion.matches ? 0 : -90 * (1 - unfold) * (1 - mapAmount);
     const fraction = clampRuler(chapterStarts[index] / Math.max(1, scrollDistance));
-    const mapY = trackTop - headerOffset + fraction * trackHeight;
-    const size = mixRuler(isActive ? 1 : mixRuler(.56, .64, unfold), .57, mapAmount);
-    const towardRail = Math.abs(turn) / 90 * 17;
-    link.style.transform = `translate3d(${towardRail}px, ${mixRuler(labelY, mapY, mapAmount)}px, 0) rotate(${turn}deg) scale(${size})`;
-    link.style.opacity = isActive ? 1 : mixRuler(.62, .86, mapAmount);
+    const y = trackTop - headerOffset + 12 + fraction * (trackHeight - 24);
+    link.style.transform = `translate3d(${(1 - mapAmount) * 10}px, ${y}px, 0)`;
   });
 }
 
@@ -1085,7 +1130,7 @@ function updateRuler(now) {
   const scrolled = Math.max(0, scroller.scrollTop);
   const progress = scrollDistance ? clampRuler(scrolled / scrollDistance) : 0;
   const active = scrolled <= 1 ? 0 : progress >= .999 ? rulerSections.length - 1 :
-    Math.max(0, chapterStarts.findLastIndex((start) => start <= scrolled + 3));
+    Math.max(0, chapterStarts.findLastIndex((start) => start <= scrolled + Math.max(3, (viewportHeight - headerOffset) * .35)));
   if (active !== currentChapter) {
     for (const link of [...rulerLinks, ...headerLinks]) {
       if (link.hash === rulerLinks[active].hash) link.setAttribute("aria-current", "location");
@@ -1138,7 +1183,7 @@ function updateRuler(now) {
     const nearNeedle = clampRuler(1 - Math.abs(y - needleY) / 104);
     tick.style.setProperty("--tick-stretch", 1 + .6 * nearNeedle * clampRuler(Math.abs(scrollVelocity) / 2));
   });
-  renderChapters(scrolled);
+  renderChapters();
 
   if (mapAmount !== requestedMap || Math.abs(scrollVelocity) > .025) scheduleRuler();
 }
@@ -1156,7 +1201,6 @@ function measureRuler() {
   scrollHeight = scroller.scrollHeight;
   scrollDistance = Math.max(0, scrollHeight - viewportHeight);
   chapterStarts = rulerSections.map((section) => section.getBoundingClientRect().top + scroller.scrollTop - headerOffset);
-  chapterWidths = rulerLinks.map((link) => link.offsetWidth);
   scheduleRuler();
 }
 
