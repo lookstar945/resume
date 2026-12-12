@@ -102,14 +102,15 @@ function playRendition(high, at, resume, localOnly = false) {
   video.preload = "metadata";
   const regular = catalog[currentProject].dataset.video;
   const isPaper = regular.includes("lab-paper-wings.mp4");
-  const labels = isPaper ? ["1080p","4K"] : ["流畅","原画"];
+  const labels = isPaper ? ["1080p","1440p"] : ["流畅","原画"];
   quality.dataset.high = String(high);
   quality.textContent = labels[Number(high)];
   quality.title = "切换至" + labels[Number(!high)];
   quality.setAttribute("aria-label", "当前" + quality.textContent + "，" + quality.title);
   viewerStatus.textContent = "";
   const transfer = window.portfolioMedia;
-  video.src = high ? transfer.remote(regular.replace(".mp4", isPaper ? "-4k.mp4" : "-hq.mp4")) : localOnly ? transfer.local(regular) : transfer.normal(regular);
+  if (isPaper) video.src = high ? transfer.remote(regular) : transfer.local(regular);
+  else video.src = high ? transfer.remote(regular.replace(".mp4", "-hq.mp4")) : localOnly ? transfer.local(regular) : transfer.normal(regular);
   if (at > 0) video.addEventListener("loadedmetadata", () => {
     if (sourceVersion === version) video.currentTime = Math.min(at, video.duration);
   }, { once: true });
@@ -130,7 +131,7 @@ window.addEventListener("portfolio-ready", () => {
 });
 function hasVariant(project) {
   const url = project.dataset.video;
-  return window.portfolioMedia.available(url.replace(".mp4", url.includes("lab-paper-wings.mp4") ? "-4k.mp4" : "-hq.mp4"));
+  return window.portfolioMedia.available(url.includes("lab-paper-wings.mp4") ? url : url.replace(".mp4", "-hq.mp4"));
 }
 
 function openVideo(index) {
@@ -144,8 +145,7 @@ function openVideo(index) {
   video.poster = project.dataset.poster;
   quality.hidden = !hasVariant(project);
   const dataSaver = navigator.connection?.saveData || /^(slow-2g|2g|3g)$/.test(navigator.connection?.effectiveType);
-  const canPlay4K = video.canPlayType('video/mp4; codecs="avc1.640034"');
-  playRendition(!quality.hidden && !dataSaver && !!canPlay4K, 0, false);
+  playRendition(!quality.hidden && !dataSaver, 0, false);
   wantedPlayback = true;
   updateProgress();
   updateToggle();
