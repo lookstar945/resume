@@ -1,3 +1,55 @@
+// Leave initial previews on GitHub Pages so visitors never wait for a cross-origin probe.
+window.portfolioMedia = (() => {
+  const root = 'https://lookstar-resume-media.resume-media.workers.dev';
+  let connected = false;
+  const variants = new Set();
+  const filename = url => url.split('?')[0].split('/').pop();
+  const local = url => 'assets/' + filename(url);
+  const remote = url => root + '/view/' + filename(url);
+  const normal = url => connected ? remote(url) : local(url);
+  const available = url => connected && variants.has(filename(url));
+  const probe = new AbortController();
+  const timer = setTimeout(() => probe.abort(), 6500);
+  fetch(root + '/availability', { credentials: 'omit', signal: probe.signal })
+    .then(response => response.ok ? response.json() : null)
+    .then(names => {
+      if (probe.signal.aborted || !Array.isArray(names)) return;
+      for (const name of names) variants.add(name);
+      connected = true;
+      window.dispatchEvent(new Event('portfolio-ready'));
+    }).catch(() => {}).finally(() => clearTimeout(timer));
+  async function detail(url, init) {
+    if (connected) {
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      const timeout = setTimeout(cancel, 7000);
+      init.signal.addEventListener('abort',cancel,{once:true});
+      try {
+        const r = await fetch(remote(url),{...init,signal:controller.signal});
+        if (r.ok) return r;
+      } catch (e) { if (init.signal.aborted) throw e; }
+      finally { clearTimeout(timeout); init.signal.removeEventListener('abort',cancel); }
+    }
+    return fetch(local(url),init);
+  }
+  function watchdog(video, fallback) {
+    let timeout;
+    const clear = () => clearTimeout(timeout);
+    const arm = () => {
+      clear();
+      if (video.src.startsWith(root+'/') && (!video.paused || video.readyState < 1)) {
+        const address = video.src;
+        timeout = setTimeout(() => {
+          if (address === video.src && video.readyState < 3 && (!video.paused || video.readyState < 1)) fallback();
+        }, 10000);
+      }
+    };
+    for (const event of ['loadstart','waiting','seeking','stalled']) video.addEventListener(event,arm);
+    for (const event of ['canplay','playing','error','emptied','ended']) video.addEventListener(event,clear);
+  }
+  return {normal, local, remote, available, detail, watchdog, isRemote: url => url.startsWith(root+'/')};
+})();
+
 
 const stage = document.querySelector("#gallery-scene");
 const viewport = document.querySelector("#gallery-viewport");
@@ -80,6 +132,7 @@ document.querySelector("#gallery-next").addEventListener("click", () => playNext
 function createThumbnail(work, index) {
   const button = document.createElement("button");
   const img = document.createElement("img");
+  img.crossOrigin = "anonymous";
   button.type = "button";
   button.dataset.index = index;
   img.loading = "lazy";
@@ -111,6 +164,7 @@ function createFrame(index, main) {
   const work = works[index];
   const frame = document.createElement("button");
   const img = document.createElement("img");
+  img.crossOrigin = "anonymous";
   frame.className = main ? "gallery-frame is-main" : "gallery-frame";
   frame.type = "button";
   frame.dataset.frame = index;
@@ -174,12 +228,13 @@ function refineMainImage() {
   const image = currentPanel.querySelector(".is-main img");
   const { file: source, width, height } = works[current];
   const pixels = Math.max(image.offsetWidth / width, image.offsetHeight / height) * Math.max(width, height);
-  if (navigator.connection?.saveData || image.getAttribute("src") === source ||
+  if (navigator.connection?.saveData || image.src.endsWith(source) || image.src.endsWith(window.portfolioMedia.normal(source)) ||
       pixels * window.devicePixelRatio <= 1920) return;
   const original = new Image();
-  original.src = source;
+  original.crossOrigin = "anonymous";
+  original.src = window.portfolioMedia.normal(source);
   original.decode().then(() => {
-    if (currentPanel.contains(image)) image.src = source;
+    if (currentPanel.contains(image)) image.src = original.src;
   }).catch(() => {});
 }
 
@@ -446,7 +501,7 @@ fruitBook.addEventListener("keydown", (event) => {
 });
 let labModule;
 function loadLab() {
-  labModule ??= import("./app.js?v=museum-3").catch((error) => {
+  labModule ??= import("./app.js?v=r2-hybrid-1").catch((error) => {
     labModule = undefined;
     labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，请在果实图鉴中重试。";
     console.warn("建木脚本加载失败", error);
@@ -513,7 +568,7 @@ async function loadDetail(file, signal) {
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const headers = received ? { Range: "bytes=" + received + "-" } : {};
-      const response = await fetch(file, { headers, signal, priority: "high" });
+      const response = await window.portfolioMedia.detail(file, { headers, signal, priority: "high", credentials: "omit" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       if (response.status === 206) {
         const range = response.headers.get("Content-Range")?.match(/^bytes (\d+)-\d+\/(\d+)$/);
@@ -742,6 +797,47 @@ function revealFilm() {
   }
 }
 
+const filmQuality = document.querySelector("#cinema-quality");
+const highQualityFilms = new Set(["dragon-breath","crown-world","crown-id"]);
+let highQuality = !navigator.connection?.saveData && !/^(slow-2g|2g|3g)$/.test(navigator.connection?.effectiveType);
+let pendingPosition = 0;
+function setFilmSource(at, play, localOnly = false) {
+  const src = films[currentFilm].src;
+  const high = highQuality && !filmQuality.hidden && !localOnly;
+  filmQuality.textContent = high ? "原画" : "流畅";
+  filmQuality.title = high ? "切换至流畅播放" : "切换至原始码率";
+  filmQuality.setAttribute("aria-label", "当前" + filmQuality.textContent + "，" + filmQuality.title);
+  const revision = ++cinemaRevision;
+  pendingPosition = at;
+  player.preload = "metadata";
+  const transfer = window.portfolioMedia;
+  player.src = high ? transfer.remote(src.replace(".mp4", "-hq.mp4")) : localOnly ? transfer.local(src) : transfer.normal(src);
+  if (at > 0) player.addEventListener("loadedmetadata", () => {
+    if (revision === cinemaRevision) player.currentTime = Math.min(player.duration, at);
+  }, { once:true });
+  if (play) playFilm();
+}
+filmQuality.addEventListener("click", () => {
+  highQuality = !highQuality;
+  setFilmSource(player.readyState ? player.currentTime : pendingPosition, !player.paused);
+});
+function updateFilmQuality() {
+  filmQuality.hidden = !highQualityFilms.has(screeningButtons[currentFilm].dataset.film) || !window.portfolioMedia.available(films[currentFilm].src.replace(".mp4", "-hq.mp4"));
+  if (!filmQuality.hidden && player.hasAttribute("src") && !player.src.includes("-hq.mp4")) {
+    highQuality = false;
+    filmQuality.textContent = "流畅";
+    filmQuality.title = "切换至原始码率";
+    filmQuality.setAttribute("aria-label","当前流畅，切换至原始码率");
+  }
+}
+window.addEventListener("portfolio-ready",updateFilmQuality);
+function fallbackFilm() {
+  if (!window.portfolioMedia.isRemote(player.src)) return false;
+  highQuality = false;
+  setFilmSource(player.currentTime || pendingPosition, cinemaVisible && cinemaWanted && !document.hidden, true);
+  return true;
+}
+window.portfolioMedia.watchdog(player, fallbackFilm);
 function loadFilm(index) {
   const film = films[index];
   const focused = reel.contains(document.activeElement);
@@ -763,7 +859,8 @@ function loadFilm(index) {
     if (focused) screeningButtons[index].focus({ preventScroll: true });
     centerReel(index, true);
   }
-  player.src = film.src;
+  filmQuality.hidden = !highQualityFilms.has(screeningButtons[index].dataset.film) || !window.portfolioMedia.available(film.src.replace(".mp4", "-hq.mp4"));
+  setFilmSource(0, false);
 }
 
 function playFilm() {
@@ -912,6 +1009,7 @@ player.addEventListener("loadeddata", revealFilm);
 player.addEventListener("playing", revealFilm);
 player.addEventListener("ended", () => moveFilm(1));
 player.addEventListener("error", () => {
+  if (player.error && fallbackFilm()) return;
   revealFilm();
   cinemaStatus.textContent = "影片暂时无法播放，可以选择另一部。";
 });

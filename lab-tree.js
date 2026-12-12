@@ -90,6 +90,49 @@ function toggleVideo() {
   else video.pause();
 }
 
+const quality = viewer.querySelector(".tree-quality");
+let sourceVersion = 0;
+let wantedTime = 0, wantedPlayback = false;
+video.addEventListener("play", () => { wantedPlayback = true; });
+video.addEventListener("pause", () => { if (video.readyState && !video.error) wantedPlayback = false; });
+function playRendition(high, at, resume, localOnly = false) {
+  const version = ++sourceVersion;
+  wantedTime = at;
+  wantedPlayback = resume;
+  video.preload = "metadata";
+  const regular = catalog[currentProject].dataset.video;
+  const isPaper = regular.includes("lab-paper-wings.mp4");
+  const labels = isPaper ? ["1080p","4K"] : ["流畅","原画"];
+  quality.dataset.high = String(high);
+  quality.textContent = labels[Number(high)];
+  quality.title = "切换至" + labels[Number(!high)];
+  quality.setAttribute("aria-label", "当前" + quality.textContent + "，" + quality.title);
+  viewerStatus.textContent = "";
+  const transfer = window.portfolioMedia;
+  video.src = high ? transfer.remote(regular.replace(".mp4", isPaper ? "-4k.mp4" : "-hq.mp4")) : localOnly ? transfer.local(regular) : transfer.normal(regular);
+  if (at > 0) video.addEventListener("loadedmetadata", () => {
+    if (sourceVersion === version) video.currentTime = Math.min(at, video.duration);
+  }, { once: true });
+  if (resume) playVideo();
+}
+quality.addEventListener("click", () => {
+  if (currentProject >= 0 && !quality.hidden) playRendition(quality.dataset.high !== "true", video.readyState ? video.currentTime : wantedTime, !video.paused);
+});
+viewer.addEventListener("close", () => { sourceVersion++; quality.hidden = true; });
+function fallbackTree() {
+  if (!viewer.open || currentProject < 0 || !window.portfolioMedia.isRemote(video.src)) return false;
+  playRendition(false, video.currentTime || wantedTime, video.error ? wantedPlayback : !video.paused, true);
+  return true;
+}
+window.portfolioMedia.watchdog(video, fallbackTree);
+window.addEventListener("portfolio-ready", () => {
+  if (viewer.open && currentProject >= 0) quality.hidden = !hasVariant(catalog[currentProject]);
+});
+function hasVariant(project) {
+  const url = project.dataset.video;
+  return window.portfolioMedia.available(url.replace(".mp4", url.includes("lab-paper-wings.mp4") ? "-4k.mp4" : "-hq.mp4"));
+}
+
 function openVideo(index) {
   const project = catalog[index];
   if (viewer.open) return;
@@ -99,7 +142,11 @@ function openVideo(index) {
   video.setAttribute("aria-label", project.dataset.title);
   player.style.removeProperty("--viewer-ratio");
   video.poster = project.dataset.poster;
-  video.src = project.dataset.video;
+  quality.hidden = !hasVariant(project);
+  const dataSaver = navigator.connection?.saveData || /^(slow-2g|2g|3g)$/.test(navigator.connection?.effectiveType);
+  const canPlay4K = video.canPlayType('video/mp4; codecs="avc1.640034"');
+  playRendition(!quality.hidden && !dataSaver && !!canPlay4K, 0, false);
+  wantedPlayback = true;
   updateProgress();
   updateToggle();
   viewer.showModal();
@@ -146,7 +193,8 @@ video.addEventListener("loadedmetadata", () => {
 });
 video.addEventListener("playing", () => { viewerStatus.textContent = ""; });
 video.addEventListener("error", () => {
-  if (viewer.open) viewerStatus.textContent = "这段视频暂时无法播放。";
+  if (!viewer.open || currentProject < 0) return;
+  if (!fallbackTree()) viewerStatus.textContent = "这段视频暂时无法播放。";
 });
 viewer.addEventListener("close", () => {
   if (viewer.open) return;
