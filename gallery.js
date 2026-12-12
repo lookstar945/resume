@@ -36,7 +36,10 @@ let enlargedIndex = 0;
 let viewerScale = 1;
 let viewerX = 0;
 let viewerY = 0;
-let pan = null;
+const nativeButton = viewer.querySelector(".art-native");
+const fingers = new Map();
+let nativeWidth = 0;
+let pinch = null;
 let currentPanel = viewport.querySelector(".is-current");
 let incomingPanel = viewport.querySelector(".is-incoming");
 let currentWash = stage.querySelector(".gallery-background.is-current");
@@ -171,7 +174,7 @@ function refineMainImage() {
   const { file: source, width, height } = works[current];
   const pixels = Math.max(image.offsetWidth / width, image.offsetHeight / height) * Math.max(width, height);
   if (navigator.connection?.saveData || image.getAttribute("src") === source ||
-      pixels * window.devicePixelRatio <= 680) return;
+      pixels * window.devicePixelRatio <= 1920) return;
   const original = new Image();
   original.src = source;
   original.decode().then(() => {
@@ -426,11 +429,25 @@ new ResizeObserver(() => {
 }).observe(viewport);
 
 const labSection = document.querySelector("#lab");
+const fruitBook = labSection.querySelector(".fruit-book");
+document.addEventListener("pointerdown", (event) => {
+  if (fruitBook.open && !fruitBook.contains(event.target)) fruitBook.open = false;
+});
+document.addEventListener("focusin", (event) => {
+  if (fruitBook.open && !fruitBook.contains(event.target)) fruitBook.open = false;
+});
+fruitBook.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && fruitBook.open) {
+    event.preventDefault();
+    fruitBook.open = false;
+    fruitBook.querySelector("summary").focus({ preventScroll: true });
+  }
+});
 let labModule;
 function loadLab() {
-  labModule ??= import("./app.js?v=tree-controls-2").catch((error) => {
+  labModule ??= import("./app.js?v=museum-2").catch((error) => {
     labModule = undefined;
-    labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，点选下方项目可重试。";
+    labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，请在果实图鉴中重试。";
     console.warn("建木脚本加载失败", error);
     return null;
   });
@@ -450,19 +467,29 @@ labSection.querySelector(".tree-catalog").addEventListener("click", (event) => {
 });
 
 function placeViewerImage(x, y) {
-  const maxX = Math.max(0, (viewerImage.offsetWidth * viewerScale - viewer.clientWidth) / 2);
-  const maxY = Math.max(0, (viewerImage.offsetHeight * viewerScale - viewer.clientHeight) / 2);
+  const maxX = Math.max(0, (viewerImage.offsetWidth - viewer.clientWidth) / 2);
+  const maxY = Math.max(0, (viewerImage.offsetHeight - viewer.clientHeight) / 2);
   viewerX = Math.max(-maxX, Math.min(maxX, x));
   viewerY = Math.max(-maxY, Math.min(maxY, y));
-  viewerImage.style.transform = "translate3d(" + viewerX + "px," + viewerY + "px,0) scale(" + viewerScale + ")";
+  viewerImage.style.transform = "translate3d(" + viewerX + "px," + viewerY + "px,0)";
+}
+
+function originalScale() {
+  const { width, height } = works[enlargedIndex];
+  const fit = Math.min(viewer.clientWidth - 24, (viewer.clientHeight - 24) * width / height);
+  return nativeWidth ? nativeWidth / window.devicePixelRatio / fit : 1;
 }
 
 function zoomViewer(scale, x = viewer.clientWidth / 2, y = viewer.clientHeight / 2) {
-  const nextScale = Math.max(1, Math.min(6, scale));
+  const native = originalScale();
+  const nextScale = Math.max(Math.min(1, native), Math.min(Math.max(6, native), scale));
   const factor = nextScale / viewerScale;
   const anchorX = x - viewer.clientWidth / 2;
   const anchorY = y - viewer.clientHeight / 2;
   viewerScale = nextScale;
+  // Resize the raster itself so zooming never magnifies a low-resolution compositor layer.
+  viewerImage.style.setProperty("--magnification", nextScale);
+  nativeButton.setAttribute("aria-pressed", String(!nativeButton.disabled && Math.abs(nextScale - native) < .0001));
   viewer.toggleAttribute("data-zoomed", nextScale > 1);
   viewer.querySelector(".art-zoom").setAttribute("aria-label", nextScale > 1 ? "还原图片" : "放大图片");
   placeViewerImage(anchorX + (viewerX - anchorX) * factor, anchorY + (viewerY - anchorY) * factor);
@@ -475,6 +502,8 @@ async function openWork(index) {
   viewer.querySelector(".art-position").textContent = number(enlargedIndex + 1) + " / " + works.length;
   viewerImage.alt = work.description;
   viewerImage.style.setProperty("--viewer-ratio", Number(work.width) / Number(work.height));
+  nativeWidth = 0;
+  nativeButton.disabled = true;
   viewerImage.src = work.preview;
   if (!viewer.open) viewer.showModal();
   zoomViewer(1);
@@ -483,7 +512,12 @@ async function openWork(index) {
   full.src = work.file;
   try {
     await full.decode();
-    if (viewer.open && enlargedIndex === requestedIndex) viewerImage.src = full.src;
+    if (viewer.open && enlargedIndex === requestedIndex) {
+      viewerImage.src = full.src;
+      nativeWidth = full.naturalWidth;
+      nativeButton.disabled = false;
+      nativeButton.setAttribute("aria-pressed", String(Math.abs(originalScale() - viewerScale) < .0001));
+    }
   } catch {
     // Keep the preview visible on slow or interrupted connections.
   }
@@ -496,7 +530,13 @@ viewer.querySelector(".art-close").addEventListener("click", () => viewer.close(
 viewer.querySelector(".art-prev").addEventListener("click", () => openWork(enlargedIndex - 1));
 viewer.querySelector(".art-next").addEventListener("click", () => openWork(enlargedIndex + 1));
 viewer.querySelector(".art-zoom").addEventListener("click", () => zoomViewer(viewerScale > 1 ? 1 : 2));
+nativeButton.addEventListener("click", () => {
+  zoomViewer(nativeButton.getAttribute("aria-pressed") === "true" ? 1 : originalScale());
+});
 viewer.addEventListener("close", () => {
+  fingers.clear();
+  pinch = null;
+  delete viewer.dataset.panning;
   if (overview.open) {
     indexGrid.querySelector("[aria-current]")?.removeAttribute("aria-current");
     indexGrid.children[enlargedIndex].setAttribute("aria-current", "true");
@@ -529,21 +569,43 @@ viewer.addEventListener("keydown", (event) => {
   }
   event.preventDefault();
 });
+function pinchState() {
+  const [a, b] = fingers.values();
+  return {
+    distance: Math.max(1, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)),
+    x: (a.clientX + b.clientX) / 2,
+    y: (a.clientY + b.clientY) / 2,
+  };
+}
 viewerImage.addEventListener("pointerdown", (event) => {
-  if (!event.isPrimary || event.button !== 0 || viewerScale <= 1) return;
-  pan = { id: event.pointerId, x: event.clientX, y: event.clientY, left: viewerX, top: viewerY };
-  viewer.dataset.panning = "";
+  if (event.button !== 0 || fingers.size >= 2) return;
+  fingers.set(event.pointerId, event);
+  if (fingers.size === 2) pinch = pinchState();
+  if (viewerScale > 1) viewer.dataset.panning = "";
   viewerImage.setPointerCapture(event.pointerId);
 });
 viewerImage.addEventListener("pointermove", (event) => {
-  if (pan?.id === event.pointerId) placeViewerImage(pan.left + event.clientX - pan.x, pan.top + event.clientY - pan.y);
+  const prev = fingers.get(event.pointerId);
+  if (!prev) return;
+  fingers.set(event.pointerId, event);
+  if (pinch) {
+    const next = pinchState();
+    zoomViewer(viewerScale * next.distance / pinch.distance, pinch.x, pinch.y);
+    placeViewerImage(viewerX + next.x - pinch.x, viewerY + next.y - pinch.y);
+    pinch = next;
+  } else if (viewerScale > 1) {
+    placeViewerImage(viewerX + event.clientX - prev.clientX, viewerY + event.clientY - prev.clientY);
+  }
 });
-viewerImage.addEventListener("lostpointercapture", () => {
-  pan = null;
-  delete viewer.dataset.panning;
+viewerImage.addEventListener("lostpointercapture", (event) => {
+  fingers.delete(event.pointerId);
+  pinch = null;
+  if (!fingers.size) delete viewer.dataset.panning;
 });
 window.addEventListener("resize", () => {
-  if (viewer.open) placeViewerImage(viewerX, viewerY);
+  if (!viewer.open) return;
+  if (nativeButton.getAttribute("aria-pressed") === "true") zoomViewer(originalScale());
+  else placeViewerImage(viewerX, viewerY);
 });
 updateAutoplay();
 
@@ -553,7 +615,6 @@ const projector = document.querySelector("#cinema-projector");
 const reel = document.querySelector("#cinema-filmstrip");
 const deck = reel.closest(".cinema-reel");
 const screeningButtons = [...reel.querySelectorAll(".screening")];
-const filmTitle = document.querySelector("#cinema-film-title");
 const playButton = document.querySelector("#cinema-play");
 const playOverlay = document.querySelector("#cinema-overlay");
 const shutter = document.querySelector("#cinema-shutter");
@@ -567,7 +628,7 @@ const films = screeningButtons.map((button) => ({
   title: button.querySelector("strong").textContent,
   thumbnail: button.querySelector("img").getAttribute("src"),
   src: "assets/cinema-" + button.dataset.film + ".mp4",
-  poster: "assets/cinema-" + button.dataset.film + ".jpg",
+  poster: "assets/cinema-" + button.dataset.film + ".jpg?v=posters3",
   duration: button.querySelector("small").textContent,
 }));
 let currentFilm = 0;
@@ -624,9 +685,6 @@ function loadFilm(index) {
   projector.toggleAttribute("data-changing", !reducedMotion.matches);
   player.poster = film.poster;
   player.setAttribute("aria-label", film.title);
-  filmTitle.textContent = film.title;
-  document.querySelector("#cinema-counter").textContent = number(index + 1) + " / " + number(films.length);
-  document.querySelector("#cinema-film-role").textContent = screeningButtons[index].dataset.role || "";
   if (!reelPointer?.dragging) updateReelLabel(index);
   cinemaTime.value = "0:00 / " + film.duration;
   screeningButtons.forEach((button, position) => {
@@ -798,11 +856,9 @@ cinema.addEventListener("pointermove", (event) => {
   const y = (event.clientY - rect.top) / rect.height - .5;
   cinema.style.setProperty("--cinema-look-x", x * 48 + "px");
   cinema.style.setProperty("--cinema-look-y", y * 26 + "px");
-  cinema.style.setProperty("--cinema-tilt-x", -y * 4 + "deg");
-  cinema.style.setProperty("--cinema-tilt-y", x * 6 + "deg");
 });
 cinema.addEventListener("pointerleave", () => {
-  for (const property of ["--cinema-look-x", "--cinema-look-y", "--cinema-tilt-x", "--cinema-tilt-y"]) {
+  for (const property of ["--cinema-look-x", "--cinema-look-y"]) {
     cinema.style.removeProperty(property);
   }
 });
@@ -830,26 +886,71 @@ reducedMotion.addEventListener("change", (event) => {
   syncCinema();
 });
 const about = document.querySelector("#about");
+const aboutProjects = about.querySelector(".about-projects");
 const aboutMasthead = about.querySelector(".about-masthead");
-about.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-screening], [data-project]");
-  if (!button) return;
-  if (button.dataset.screening) {
-    const index = screeningButtons.findIndex((film) => film.dataset.film === button.dataset.screening);
-    if (index < 0) return;
-    document.querySelector("#cinema").scrollIntoView({ behavior: "instant" });
-    playButton.focus({ preventScroll: true });
-    selectFilm(index);
-  } else {
-    const project = [...labSection.querySelectorAll(".tree-project")].find((item) => item.dataset.title === button.dataset.project);
-    if (project) {
-      document.querySelector("#tree-viewer").addEventListener("close", () => {
-        queueMicrotask(() => button.focus({ preventScroll: true }));
-      }, { once: true });
-      project.click();
-    }
+const aboutTitle = about.querySelector("#about-title");
+const projectTitles = [...aboutProjects.querySelectorAll("strong")];
+for (const title of projectTitles) {
+  const segments = title.textContent.match(/[\p{Script=Latin}\p{Number}]+|《.|.》|\s+|./gu) ?? [];
+  let index = 0;
+  title.replaceChildren(...segments.map((segment) => {
+    if (!segment.trim()) return document.createTextNode(segment);
+    const letter = document.createElement("span");
+    letter.dataset.glyph = segment;
+    letter.style.setProperty("--letter-index", index++);
+    letter.textContent = segment;
+    return letter;
+  }));
+}
+const aboutReveal = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (entry.intersectionRatio >= .38) entry.target.setAttribute("data-visible", "");
+    else if (!entry.isIntersecting) entry.target.removeAttribute("data-visible");
   }
-});
+}, { threshold: [0, .38] });
+aboutReveal.observe(aboutMasthead);
+projectTitles.forEach((title) => aboutReveal.observe(title.closest("li")));
+
+for (const title of [aboutTitle, ...projectTitles]) {
+  const letters = [...title.querySelectorAll(":scope > [data-glyph]")];
+  let previousLetter;
+  for (const letter of letters) {
+    const rays = document.createElement("i");
+    rays.className = "about-type-rays";
+    rays.setAttribute("aria-hidden", "true");
+    letter.append(rays);
+  }
+  function burstAt(event) {
+    if (!pointerMotion.matches || event.pointerType === "touch") return;
+    const rect = title.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    let nearest;
+    let distance = Infinity;
+    for (const letter of letters) {
+      const dx = x - letter.offsetLeft - letter.offsetWidth / 2;
+      const dy = y - letter.offsetTop - letter.offsetHeight / 2;
+      const candidate = Math.abs(dx) + 2.4 * Math.abs(dy);
+      if (candidate < distance) {
+        nearest = letter;
+        distance = candidate;
+      }
+    }
+    if (!nearest || nearest === previousLetter) return;
+    previousLetter = nearest;
+    const centeredX = x - nearest.offsetLeft - nearest.offsetWidth / 2;
+    nearest.style.setProperty("--impact-direction", centeredX < 0 ? 1 : -1);
+    nearest.setAttribute("data-impact", "");
+  }
+  title.addEventListener("pointerenter", burstAt);
+  title.addEventListener("pointermove", burstAt);
+  title.addEventListener("pointerleave", () => { previousLetter = null; });
+  const clearImpact = (event) => {
+    if (event.animationName === "about-pointer-pop") event.target.removeAttribute("data-impact");
+  };
+  title.addEventListener("animationend", clearImpact);
+  title.addEventListener("animationcancel", clearImpact);
+}
 
 const badge = aboutMasthead.querySelector(".about-badge");
 const badgeSwing = aboutMasthead.querySelector(".about-badge-swing");
@@ -952,7 +1053,10 @@ badge.addEventListener("lostpointercapture", (event) => {
 });
 badge.addEventListener("click", (event) => {
   if (event.detail && badgeDragged) return;
-  releaseBadge(badgeAngle > 0 ? -2.35 : 2.35);
+  const flipped = badge.getAttribute("aria-pressed") !== "true";
+  badge.setAttribute("aria-pressed", String(flipped));
+  badge.setAttribute("aria-label", (flipped ? "AIGC，视觉设计、动态影像和创意开发" : "陆思达的工牌") + "，点击翻面，拖动或用方向键摇摆");
+  releaseBadge(badgeAngle > 0 ? -1.45 : 1.45);
 });
 badge.addEventListener("keydown", (event) => {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -1085,12 +1189,18 @@ const rulerTicks = Array.from({ length: 101 }, (_, index) => {
   const tick = document.createElement("span");
   tick.className = "ruler-tick";
   tick.style.setProperty("--tick-index", index);
-  if (index % 5 === 0) tick.dataset.major = "";
+  if (index % 5 === 0) {
+    const label = document.createElement("b");
+    label.textContent = index;
+    tick.dataset.major = "";
+    tick.append(label);
+  }
   return tick;
 });
 ruler.querySelector(".ruler-ticks").replaceChildren(...rulerTicks);
 
 let chapterStarts = [];
+let chapterWidths = [];
 let scrollDistance = 0;
 let scrollHeight = 0;
 let viewportHeight = 0;
@@ -1116,12 +1226,29 @@ function mixRuler(from, to, progress) {
   return from + (to - from) * progress;
 }
 
-function renderChapters() {
-  if (!mapAmount) return;
+function renderChapters(scrolled) {
+  const firstRow = 42;
+  const rowGap = 24;
+  const lastRow = viewportHeight - headerOffset - 30;
   rulerLinks.forEach((link, index) => {
+    const isActive = index === currentChapter;
+    const sectionY = chapterStarts[index] - scrolled;
+    const rowY = firstRow + index * rowGap;
+    const future = index > currentChapter;
+    const nextPinned = index === currentChapter + 1 ? rowY + rowGap : rowY;
+    const remaining = chapterWidths.slice(index).reduce((height, width) => height + width * .56 + 8, 0);
+    const riseStart = Math.max(nextPinned, lastRow - remaining + 18);
+    const unfold = future ? clampRuler((rowY + 155 - sectionY) / 155) : 1;
+    const rotationOffset = reducedMotion.matches ? 0 : chapterWidths[index] * .28;
+    const alongRail = Math.min(riseStart, Math.max(nextPinned, sectionY - rotationOffset));
+    const labelY = mixRuler(alongRail, rowY, unfold);
+    const turn = reducedMotion.matches ? 0 : -90 * (1 - unfold) * (1 - mapAmount);
     const fraction = clampRuler(chapterStarts[index] / Math.max(1, scrollDistance));
-    const y = trackTop - headerOffset + 12 + fraction * (trackHeight - 24);
-    link.style.transform = `translate3d(${(1 - mapAmount) * 10}px, ${y}px, 0)`;
+    const mapY = trackTop - headerOffset + fraction * trackHeight;
+    const size = mixRuler(isActive ? 1 : mixRuler(.56, .64, unfold), .57, mapAmount);
+    const towardRail = Math.abs(turn) / 90 * 17;
+    link.style.transform = `translate3d(${towardRail}px, ${mixRuler(labelY, mapY, mapAmount)}px, 0) rotate(${turn}deg) scale(${size})`;
+    link.style.opacity = isActive ? 1 : mixRuler(.62, .86, mapAmount);
   });
 }
 
@@ -1183,7 +1310,7 @@ function updateRuler(now) {
     const nearNeedle = clampRuler(1 - Math.abs(y - needleY) / 104);
     tick.style.setProperty("--tick-stretch", 1 + .6 * nearNeedle * clampRuler(Math.abs(scrollVelocity) / 2));
   });
-  renderChapters();
+  renderChapters(scrolled);
 
   if (mapAmount !== requestedMap || Math.abs(scrollVelocity) > .025) scheduleRuler();
 }
@@ -1201,6 +1328,7 @@ function measureRuler() {
   scrollHeight = scroller.scrollHeight;
   scrollDistance = Math.max(0, scrollHeight - viewportHeight);
   chapterStarts = rulerSections.map((section) => section.getBoundingClientRect().top + scroller.scrollTop - headerOffset);
+  chapterWidths = rulerLinks.map((link) => link.offsetWidth);
   scheduleRuler();
 }
 

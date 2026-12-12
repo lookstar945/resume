@@ -22,7 +22,11 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const { lerp, clamp } = T.MathUtils;
 const tau = Math.PI * 2;
+const book = section.querySelector(".fruit-book");
+const bookTrigger = book.querySelector("summary");
+const breeze = { value: 0 };
 let tree;
+let returnFocus;
 let currentProject = -1;
 let scrubbing = false;
 
@@ -104,12 +108,18 @@ function openVideo(index) {
 
 function pickProject(index) {
   if (viewer.open) return;
+  returnFocus = document.activeElement === markers[index] ? markers[index] : bookTrigger;
   if (tree) tree.pick(index);
   else openVideo(index);
 }
 
 for (const [index, project] of catalog.entries()) {
-  project.addEventListener("click", () => pickProject(index));
+  markers[index].style.setProperty("--bloom", index * .44 + "s");
+  project.addEventListener("click", () => {
+    book.open = false;
+    bookTrigger.focus({ preventScroll: true });
+    pickProject(index);
+  });
   markers[index].addEventListener("click", () => pickProject(index));
 }
 section.setAttribute("data-controls-ready", "");
@@ -144,9 +154,8 @@ viewer.addEventListener("close", () => {
   video.pause();
   video.removeAttribute("src");
   video.load();
-  if (currentProject >= 0 && !stage.contains(document.activeElement)) {
-    catalog[currentProject].focus({ preventScroll: true });
-  }
+  const destination = !returnFocus?.hidden && returnFocus?.getClientRects().length ? returnFocus : bookTrigger;
+  destination.focus({ preventScroll: true });
   currentProject = -1;
 });
 
@@ -445,6 +454,17 @@ function growLeaves(scene, clusters, random, mobile) {
   const material = new T.MeshStandardMaterial({
     map: leafMap, roughness: .71, side: T.DoubleSide, emissive: "#758148", emissiveIntensity: .15,
   });
+  // Shift the tips only. Each cluster follows the wind at a different phase.
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.breeze = breeze;
+    shader.vertexShader = "uniform float breeze;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+      #include <begin_vertex>
+      float wave = dot(instanceMatrix[3].xyz, vec3(.41, .26, .33));
+      float tip = position.y * position.y;
+      transformed.x += .18 * sin(wave + breeze * 1.75) * tip;
+      transformed.z += .13 * cos(wave + breeze * 2.11) * tip;
+    `);
+  };
   const baseCount = mobile ? 59 : 74;
   const canopy = new T.InstancedMesh(leaf, material,
     clusters.reduce((total, branch) => total + baseCount * (branch.full ? 3 : 1), 0));
@@ -481,6 +501,30 @@ function growLeaves(scene, clusters, random, mobile) {
   canopy.receiveShadow = true;
   canopy.castShadow = !mobile;
   scene.add(canopy);
+
+  const falling = new T.InstancedMesh(leaf, new T.MeshBasicMaterial({
+    map: leafMap, color: "#ffce7b", side: T.DoubleSide,
+  }), mobile ? 6 : 14);
+  const drift = seeded(568);
+  const origins = Array.from({ length: falling.count }, () => ({
+    x: (drift() - .5) * 57, z: 11 + drift() * 15, phase: drift() * tau,
+    velocity: 1.1 + drift(), offset: drift() * 52,
+  }));
+  const sprig = new T.Object3D();
+  falling.frustumCulled = false;
+  falling.onBeforeRender = () => {
+    for (const [i, seed] of origins.entries()) {
+      const t = breeze.value * seed.velocity;
+      const angle = seed.phase + t;
+      sprig.position.set(seed.x + 2.3 * Math.sin(angle), 48 - (seed.offset + t) % 52, seed.z + Math.cos(angle * .47));
+      sprig.rotation.set(Math.cos(angle), angle * .7, .86 * Math.sin(angle * 1.25));
+      sprig.scale.setScalar(.4 + .14 * Math.sin(seed.phase));
+      sprig.updateMatrix();
+      falling.setMatrixAt(i, sprig.matrix);
+    }
+    falling.instanceMatrix.needsUpdate = true;
+  };
+  scene.add(falling);
 }
 
 function addRockBanks(scene, materials, random, mobile) {
@@ -554,7 +598,7 @@ function addAtmosphere(scene, source) {
   const sky = new T.Mesh(new T.SphereGeometry(480, 40, 24), new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    uniforms: { source: { value: source } },
+    uniforms: { breeze, source: { value: source } },
     vertexShader: `
       varying vec3 vSky;
       void main() {
@@ -564,6 +608,7 @@ function addAtmosphere(scene, source) {
     `,
     fragmentShader: `
       varying vec3 vSky;
+      uniform float breeze;
       uniform vec3 source;
       ${cloudNoise}
       void main() {
@@ -575,6 +620,7 @@ function addAtmosphere(scene, source) {
         vec3 sky = mix(vec3(.049, .065, .083), vec3(.014, .021, .034), height);
         sky += vec3(1.43, .87, .36) * glow;
         vec2 p = dir.xz * 4.7 / max(.19, dir.y + .43);
+        p.x += breeze * .013;
         float clouds = fbm(p + vec2(fbm(p * .8), fbm(p * .65 - 2.)) * 1.7);
         float fine = fbm(p * 2.1 + .14);
         float density = smoothstep(.36, .66, clouds * .71 + fine * .29);
@@ -610,11 +656,13 @@ function addAtmosphere(scene, source) {
     fragmentShader: `
       varying vec2 vUv;
       uniform vec3 tint;
+      uniform float breeze;
       uniform float variation;
       uniform float density;
       ${cloudNoise}
       void main() {
         vec2 warp = (vUv - .5) * vec2(5.7, 2.1);
+        warp.x += breeze * .029;
         float detail = fbm(warp + variation + vec2(fbm(warp * 1.25), 0.) * 1.6);
         float shape = 1. - length((vUv - .5) * vec2(2., 2.5));
         float alpha = smoothstep(-.08, .47, shape + (detail - .56) * .8) * smoothstep(0., .14, shape);
@@ -633,6 +681,7 @@ function addAtmosphere(scene, source) {
   ];
   clouds.forEach(([x, y, z, width, height, density], index) => {
     const material = mist.clone();
+    material.uniforms.breeze = breeze;
     material.uniforms.density.value = density;
     material.uniforms.variation.value = index * 2.9;
     const cloud = new T.Mesh(new T.PlaneGeometry(width, height), material);
@@ -655,11 +704,15 @@ function addAtmosphere(scene, source) {
   dust.setAttribute("size", new T.Float32BufferAttribute(dustSizes, 1));
   scene.add(new T.Points(dust, new T.ShaderMaterial({
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { breeze },
     vertexShader: `
+      uniform float breeze;
       attribute float size;
       varying float fade;
       void main() {
-        vec4 p = modelViewMatrix * vec4(position, 1.);
+        float phase = position.y + breeze * (.34 + size * .09);
+        vec3 drift = vec3(1.56 * sin(phase), 1.8 * cos(phase * .68), sin(phase * .51));
+        vec4 p = modelViewMatrix * vec4(position + drift, 1.);
         fade = exp(-abs(position.x) * .034) * min(1., 130. / max(1., -p.z));
         gl_PointSize = clamp(size * 115. / max(1., -p.z), 1., 4.);
         gl_Position = projectionMatrix * p;
@@ -669,7 +722,7 @@ function addAtmosphere(scene, source) {
       varying float fade;
       void main() {
         float edge = 1. - smoothstep(.07,.48,length(gl_PointCoord - .5));
-        gl_FragColor = vec4(1., .69, .30, edge * fade * .23);
+        gl_FragColor = vec4(1., .69, .30, edge * fade * .42);
       }
     `,
   })));
@@ -979,6 +1032,7 @@ function createVolumetricRenderer(renderer, scene, orbit, camera, sun, mobile) {
       uniform float orbitAmount;
       uniform sampler2D shafts;
       uniform vec2 texel;
+      uniform float breeze;
       uniform float useHdr;
       void main() {
         vec3 color = texture2D(picture, vUv).rgb;
@@ -989,6 +1043,9 @@ function createVolumetricRenderer(renderer, scene, orbit, camera, sun, mobile) {
         light += texture2D(shafts, vUv + texel * vec2(0., -1.)).r * .125;
         vec2 edge = (vUv - .5) * vec2(1., .81);
         float vignette = 1. - .63 * smoothstep(.22, .64, length(edge));
+        float sunbeam = sin(vUv.x * 11. - vUv.y * 6. + .48 * breeze);
+        light *= 1. + .13 * sunbeam;
+        color *= 1. + .025 * sunbeam * smoothstep(.07, .6, light);
         color += vec3(1.00, .68, .31) * light * mix(.76, 1.16, useHdr);
         vec3 result = color * vignette;
         if (orbitAmount > 0.) {
@@ -1000,6 +1057,7 @@ function createVolumetricRenderer(renderer, scene, orbit, camera, sun, mobile) {
       }
     `,
   });
+  composite.uniforms.breeze = breeze;
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), composite);
   quad.frustumCulled = false;
   screen.add(quad);
@@ -1042,7 +1100,7 @@ function createVolumetricRenderer(renderer, scene, orbit, camera, sun, mobile) {
 async function startTree() {
   const mobile = matchMedia("(pointer: coarse)").matches;
   const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1 : 1.3));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.6 : 1.5));
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.14;
   renderer.shadowMap.enabled = true;
@@ -1071,7 +1129,8 @@ async function startTree() {
   }
   const anchors = growTree(treeModel, materials, mobile, gltf?.scene);
   const fruits = anchors.map(({ anchor, reach }, index) => makeFruit(scene, anchor, catalog[index].dataset.fruit, reach));
-  scene.add(treeModel);
+  const fruitLight = new T.PointLight(0xffcc77, 0, 9, 1.6);
+  scene.add(treeModel, fruitLight);
   const orbit = createOrbit(treeModel, earth);
   const camera = new T.PerspectiveCamera(56, 1, .35, 5600);
   const lighting = createVolumetricRenderer(renderer, scene, orbit, camera, sun, mobile);
@@ -1092,6 +1151,17 @@ async function startTree() {
   let dirty = true;
   let lastTime = 0;
   let harvest = null;
+  let picked = null;
+  let entering = !reduced.matches;
+  let lastDraw = 0;
+  let ambientInterval = mobile ? 66 : 45;
+  function stopIntro() {
+    entering = false;
+    dirty = true;
+    requestFrame();
+  }
+  stage.addEventListener("pointerdown", stopIntro, { once: true });
+  stage.addEventListener("keydown", stopIntro, { once: true });
   let pointer = null;
 
   function resize() {
@@ -1109,15 +1179,18 @@ async function startTree() {
 
   function updateView() {
     const scale = Math.exp(view.zoom);
-    const distance = scale * (camera.aspect < .86 ? 1.15 : 1);
+    const arrival = entering ? Math.max(0, 1 - breeze.value / 2.4) ** 3 : 0;
+    // Frame the outermost two fruits on a tall phone without moving the orbit transition.
+    const portrait = clamp(.80 / camera.aspect, 1, 2.2);
+    const distance = scale * lerp(portrait, 1, T.MathUtils.smoothstep(scale, 60, 160)) * (1 + .13 * arrival);
     const rising = T.MathUtils.smoothstep(view.zoom, Math.log(62), Math.log(262));
     orbitAmount = T.MathUtils.smoothstep(view.zoom, Math.log(225), Math.log(385));
     const beyondClouds = T.MathUtils.smoothstep(view.zoom, Math.log(235), farthest);
     const x = Math.sin(view.azimuth) * distance;
     const z = Math.cos(view.azimuth) * distance;
-    const eyeHeight = 5.6 + 83 * rising + 285 * beyondClouds;
+    const eyeHeight = 5.6 + 3.4 * arrival + 83 * rising + 285 * beyondClouds;
     camera.position.set(x, Math.max(terrainHeight(x, z) + 3.2, eyeHeight), z);
-    lookAt.x = lerp(camera.aspect < .86 ? .95 : -4.8, 0, rising);
+    lookAt.x = lerp(camera.aspect < .86 ? 2.2 : -4.8, 0, rising);
     const localAim = lerp(28, 65, rising);
     lookAt.y = lerp(localAim, -300, beyondClouds) + view.pitch * lerp(58, 380, beyondClouds);
     camera.lookAt(lookAt);
@@ -1133,21 +1206,23 @@ async function startTree() {
       const x = (projected.x * .5 + .5) * size.width;
       const y = (.5 - projected.y * .5) * size.height;
       const facing = (fruit.base.x * camera.position.x + fruit.base.z * camera.position.z) > -44;
-      marker.hidden = !showFruit || !facing || projected.z >= 1 || x < 23 || x > size.width - 23 || y < 49 || y > size.height - 46;
+      marker.hidden = !showFruit || !facing || projected.z >= 1 || x < 23 || x > size.width - 23 || y < 23 || y > size.height - 46;
       marker.style.translate = x + "px " + y + "px";
     }
   }
 
   function requestFrame() {
-    if (!animation && size && (visible || harvest) && !document.hidden) animation = requestAnimationFrame(render);
+    if (!animation && size && (visible || harvest) && !document.hidden && !viewer.open) animation = requestAnimationFrame(render);
   }
 
   function render(time) {
     animation = 0;
-    if ((!visible && !harvest) || document.hidden) return;
-    const dt = lastTime ? Math.min(.045, (time - lastTime) / 1000) : 0;
+    if ((!visible && !harvest) || document.hidden || viewer.open) return;
+    const dt = lastTime ? Math.min(.095, (time - lastTime) / 1000) : 0;
     lastTime = time;
-    let moving = dirty;
+    if (!reduced.matches) breeze.value += dt;
+    if (entering && (breeze.value >= 2.4 || reduced.matches)) stopIntro();
+    let moving = dirty || entering;
     for (const key of Object.keys(view)) {
       if (Math.abs(view[key] - target[key]) < .0006) continue;
       view[key] = lerp(view[key], target[key], reduced.matches ? 1 : 1 - Math.exp(-15 * dt));
@@ -1155,39 +1230,67 @@ async function startTree() {
     }
     if (moving) updateView();
     if (harvest) {
-      const { fruit, started } = harvest;
-      const progress = clamp((time - started) / 650, 0, 1);
-      const eased = 1 - (1 - progress) ** 3;
+      const { fruit, started, returning, index } = harvest;
+      const progress = reduced.matches ? 1 : clamp((time - started) / (returning ? 590 : 640), 0, 1);
+      const travelTime = returning ? 1 - progress : progress;
+      const eased = 1 - (1 - travelTime) ** 3;
       fruit.body.position.copy(fruit.base).lerp(travel, eased);
-      fruit.body.position.y += Math.sin(progress * Math.PI) * .94;
-      fruit.body.rotation.y = progress * 3.5;
-      fruit.body.scale.setScalar(1 + .28 * eased);
+      fruit.body.position.y += Math.sin(travelTime * Math.PI) * 1.4;
+      fruit.body.rotation.y = travelTime * 3.5;
+      fruit.body.scale.setScalar(1 + 1.15 * eased);
       if (progress === 1) {
-        const index = harvest.index;
         harvest = null;
-        fruit.body.position.copy(fruit.base);
-        fruit.body.rotation.y = 0;
-        fruit.body.scale.setScalar(1);
-        stage.removeAttribute("data-harvesting");
-        openVideo(index);
+        if (returning) {
+          stage.removeAttribute("data-harvesting");
+          if (returnFocus === markers[index]) markers[index].focus({ preventScroll: true });
+        } else {
+          picked = { index, fruit };
+          openVideo(index);
+        }
       }
       moving = true;
     }
     if (moving) positionMarkers();
-    if (moving) lighting.render(orbitAmount);
+    const ambient = !reduced.matches && visible && orbitAmount < 1;
+    if (moving || (ambient && time - lastDraw >= ambientInterval)) {
+      const t = breeze.value;
+      fruits.forEach(({ peel, lit }, index) => {
+        const wake = entering ? T.MathUtils.smoothstep(t, index * .23, index * .23 + .95) : 1;
+        peel.material.emissiveIntensity = lit ? 1.45 : .29 + wake * (.42 + .17 * Math.sin(t * 1.4 + index * 2.1));
+      });
+      const before = performance.now();
+      lighting.render(orbitAmount);
+      lastDraw = time;
+      ambientInterval = clamp(.9 * ambientInterval + .1 * (performance.now() - before) * 2, mobile ? 65 : 42, 155);
+    }
     dirty = false;
-    if (moving && !viewer.open) requestFrame();
+    if (moving || ambient) requestFrame();
   }
 
+  function putBack() {
+    if (!picked) return;
+    harvest = { ...picked, returning: true, started: performance.now() };
+    picked = null;
+    requestFrame();
+  }
   function pick(index) {
-    if (harvest || viewer.open) return;
+    if (viewer.open || (harvest && !harvest.returning)) return;
+    if (harvest) {
+      const body = harvest.fruit.body;
+      body.position.copy(harvest.fruit.base);
+      body.rotation.y = 0;
+      body.scale.setScalar(1);
+      harvest = null;
+      stage.removeAttribute("data-harvesting");
+      dirty = true;
+    }
     const fruit = fruits[index];
     if (reduced.matches || !visible || markers[index].hidden) {
       openVideo(index);
       return;
     }
-    travel.copy(camera.position).lerp(lookAt, .28).add(vec(0, -.85, 0));
-    harvest = { index, fruit, started: performance.now() };
+    travel.copy(camera.position).lerp(lookAt, .15);
+    harvest = { index, fruit, returning: false, started: performance.now() };
     stage.dataset.harvesting = "";
     requestFrame();
   }
@@ -1250,7 +1353,11 @@ async function startTree() {
   });
   markers.forEach((marker, index) => {
     const highlight = (active) => {
-      fruits[index].peel.material.emissiveIntensity = active ? .8 : .21;
+      const fruit = fruits[index];
+      fruit.lit = active;
+      fruitLight.intensity = active ? 32 : 0;
+      fruitLight.color.copy(fruit.peel.material.color);
+      fruitLight.position.copy(fruit.base);
       dirty = true;
       requestFrame();
     };
@@ -1270,7 +1377,11 @@ async function startTree() {
   observer.observe(stage);
   new ResizeObserver(resize).observe(mount);
   document.addEventListener("visibilitychange", requestFrame);
-  viewer.addEventListener("close", requestFrame);
+  viewer.addEventListener("close", () => {
+    if (tree) putBack();
+    lastTime = 0;
+    requestFrame();
+  });
   reduced.addEventListener("change", requestFrame);
   canvas.addEventListener("webglcontextlost", () => {
     cancelAnimationFrame(animation);
@@ -1281,7 +1392,7 @@ async function startTree() {
     stage.removeAttribute("data-live");
     for (const marker of markers) marker.hidden = true;
     canvas.remove();
-    status.textContent = "三维视图已中断，可以从下方打开项目。";
+    status.textContent = "三维视图已中断，可从果实图鉴打开视频。";
   }, { once: true });
   resize();
   updateView();
@@ -1298,7 +1409,7 @@ const starter = new IntersectionObserver(([entry]) => {
   starter.disconnect();
   startTree().then((scene) => { tree = scene; }).catch((error) => {
     console.warn("建木场景加载失败", error);
-    status.textContent = "当前浏览器无法加载三维视图，可以从下方打开项目。";
+    status.textContent = "当前浏览器无法加载三维视图，可从果实图鉴打开视频。";
   });
 }, { rootMargin: "240px" });
 starter.observe(stage);
