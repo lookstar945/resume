@@ -214,7 +214,7 @@ const primaryLimbs = [
   { path: [[1.1,10.7,-.8],[3.2,14.0,-4.9],[7.7,16.7,-7.8],[10.7,20.4,-9.4]], width: 1.48 },
   { path: [[.1,14.2,-.1],[-2.1,18.0,-2.8],[-4.1,20.7,-5.6],[-8.1,22.9,-5.0]], width: 1.13 },
   { path: [[.3,16.5,.2],[3.3,20.1,-.7],[6.2,22.5,-2.5],[9.7,24.9,-.2]], width: .99 },
-  { path: [[-.34,17.9,-.5],[-1.4,21.7,.9],[-2.3,24,2.5],[-4.7,26.2,1.2]], width: .86 },
+  { path: [[-.34,17.9,-.5],[-1.4,21.7,.9],[-2.3,24,2.5],[-4.7,26.2,1.2]], width: .86, fruit: .41, reach: 5.6 },
   { path: [[-.34,15.6,-1.7],[-1.8,18,-5.7],[-4.9,22.4,-6.9],[-5.8,26.3,-5.1],[-3.2,30,-4.0]], width: 1.27 },
   { path: [[.4,15.1,1.1],[2.5,20.9,2.9],[5.4,24.9,4.5],[6.8,27.0,5.7],[7.3,29.4,3.8]], width: 1.1 },
 ];
@@ -288,7 +288,7 @@ function growTree(scene, materials, mobile, sculpt) {
     }
   }
 
-  primaryLimbs.forEach(({ path: points, width, fruit }, index) => {
+  primaryLimbs.forEach(({ path: points, width, fruit, reach = 0 }, index) => {
     const path = curve(points.map(([x, y, z], step) => [
       x * 1.63, y * 1.92 + Math.max(0, y - 15) ** 1.26 * .92 + step * .48, z * 1.38,
     ]));
@@ -297,7 +297,7 @@ function growTree(scene, materials, mobile, sculpt) {
     if (fruit) {
       const anchor = path.getPointAt(fruit);
       // Hang below the foliage so the project markers stay visible from the entry view.
-      anchors.push(anchor.add(vec(0, -.4, diameter * .35 + .6)));
+      anchors.push({ anchor: anchor.add(vec(0, -.4, diameter * .35 + .6)), reach });
     }
     growBoughs(path, diameter, 13 + (index % 4) * 1.4, mobile ? 4 : 6, fruit ? .48 : .33);
   });
@@ -739,9 +739,9 @@ function naturalSetting(scene, materials, mobile) {
   return sun;
 }
 
-function makeFruit(scene, anchor, color) {
+function makeFruit(scene, anchor, color, reach) {
   const stem = new T.Mesh(
-    new T.TubeGeometry(new T.CatmullRomCurve3([anchor, anchor.clone().add(vec(.13,-.38,0)), anchor.clone().add(vec(0,-1.18,.42))]), 20, .043, 8, false),
+    new T.TubeGeometry(new T.CatmullRomCurve3([anchor, anchor.clone().add(vec(.13,-.38,reach * .62)), anchor.clone().add(vec(0,-1.18,.42 + reach))]), 20, .043, 8, false),
     new T.MeshStandardMaterial({ color: "#877347", roughness: .85 }),
   );
   scene.add(stem);
@@ -761,7 +761,7 @@ function makeFruit(scene, anchor, color) {
   }));
   peel.castShadow = true;
   body.add(peel);
-  const base = anchor.clone().add(vec(0, -1.69, .43));
+  const base = anchor.clone().add(vec(0, -1.69, .43 + reach));
   body.position.copy(base);
   scene.add(body);
   return { body, peel, base };
@@ -1009,7 +1009,7 @@ async function startTree() {
     treeModel.add(gltf.scene);
   }
   const anchors = growTree(treeModel, materials, mobile, gltf?.scene);
-  const fruits = anchors.map((anchor, index) => makeFruit(scene, anchor, catalog[index].dataset.fruit));
+  const fruits = anchors.map(({ anchor, reach }, index) => makeFruit(scene, anchor, catalog[index].dataset.fruit, reach));
   scene.add(treeModel);
   const orbit = createOrbit(treeModel, earth);
   const camera = new T.PerspectiveCamera(56, 1, .35, 5600);

@@ -805,7 +805,7 @@ img { display: block; max-width: 100%; }
 .tree-status:not(:empty) { position: absolute; top: 50%; left: 50%; translate: -50% -50%; color: #f0e4c8; text-align: center; z-index: 3; }
 .tree-catalog {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin-inline: var(--section-inset) var(--section-end);
   border: 1px solid var(--tree-border);
   border-top: 0;
@@ -819,7 +819,7 @@ img { display: block; max-width: 100%; }
   align-items: center;
   gap: clamp(5px, 1vw, 13px);
   min-height: 56px;
-  padding: 9px clamp(8px, 1.8vw, 25px);
+  padding: 9px clamp(8px, 1.2vw, 20px);
   border: 0;
   background: transparent;
   text-align: start;
@@ -851,7 +851,6 @@ img { display: block; max-width: 100%; }
   .tree-project { min-height: 46px; }
   .tree-project:nth-child(odd) { border-inline-start: 0; }
   .tree-project:nth-child(n + 3) { border-top: 1px solid var(--tree-border); }
-  .tree-project:last-child { grid-column: 1 / -1; }
 }
 
 .about {
