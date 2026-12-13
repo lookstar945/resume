@@ -125,23 +125,13 @@ function fallbackTree() {
 }
 window.portfolioMedia.watchdog(video, fallbackTree);
 
-const shop = document.querySelector("#shop-viewer");
-const slot = shop.querySelector(".shop-slot");
-const screenButton = shop.querySelector(".shop-screen");
-const shopFruit = section.querySelector(".shop-fruit");
-const busy = () => viewer.open || shop.open;
+const gameViewer = document.querySelector("#game-viewer");
+const slot = gameViewer.querySelector(".game-slot");
+const screenButton = gameViewer.querySelector(".game-screen");
+const busy = () => viewer.open || gameViewer.open;
 let ownsFullscreen = false;
 let loadTimeout;
-function refreshShop() {
-  try {
-    const day = JSON.parse(localStorage.getItem("resume:shop:v1:auto"))?.day;
-    if (day > 1) localStorage.setItem("resume:shop:lit", "1");
-    shopFruit.toggleAttribute("data-lit", localStorage.getItem("resume:shop:lit") === "1");
-    shopFruit.querySelector("span").textContent = "末日小卖部 · " + (day ? "第 " + day + " 天" : "游玩");
-  } catch {}
-}
-refreshShop();
-shop.querySelector(".shop-exit").onclick = () => shop.close();
+gameViewer.querySelector(".game-exit").onclick = () => gameViewer.close();
 screenButton.hidden = !document.fullscreenEnabled;
 screenButton.onclick = async () => {
   try {
@@ -154,41 +144,52 @@ document.addEventListener("fullscreenchange", () => {
   screenButton.textContent = document.fullscreenElement ? "退出全屏" : "全屏";
   if (!document.fullscreenElement) ownsFullscreen = false;
 });
-function launchShop(project) {
+function launchGame(project) {
   const frame = document.createElement("iframe");
   frame.title = project.dataset.title;
+  gameViewer.style.setProperty("--fruit-color", project.dataset.fruit);
+  gameViewer.querySelector("#game-title").textContent = frame.title;
   frame.src = project.dataset.game;
   const hint = document.createElement("div");
   hint.setAttribute("role", "status");
-  hint.textContent = "正在点亮灯火街…";
-  slot.replaceChildren(frame, hint);
-  if (!shop.open) shop.showModal();
+  hint.textContent = "正在载入《" + frame.title + "》…";
   const ready = () => {
+    if (!frame.isConnected || !hint.isConnected) return;
     clearTimeout(loadTimeout);
     hint.remove();
     frame.focus({preventScroll:true});
   };
   const retry = () => {
+    if (!frame.isConnected || !hint.isConnected) return;
     const button = document.createElement("button");
     button.textContent = "加载超时，点击重试";
-    button.onclick = () => launchShop(project);
+    button.onclick = () => launchGame(project);
     hint.replaceChildren(button);
   };
-  frame.onload = () => frame.contentDocument?.querySelector("#game") ? ready() : retry();
+  frame.onload = () => frame.contentDocument?.querySelector("#game, #app") ? ready() : retry();
+  clearTimeout(loadTimeout);
   loadTimeout = setTimeout(retry, 30000);
+  slot.replaceChildren(frame, hint);
+  if (!gameViewer.open) gameViewer.showModal();
+  // A slow background image should not keep a playable menu behind the overlay.
+  const check = () => {
+    if (!frame.isConnected || !hint.isConnected || hint.querySelector("button")) return;
+    if (frame.contentDocument?.querySelector("#game canvas, #relayStart:enabled")) ready();
+    else setTimeout(check, 160);
+  };
+  check();
 }
-shop.addEventListener("close", () => {
+gameViewer.addEventListener("close", () => {
   clearTimeout(loadTimeout);
   slot.replaceChildren();
   if (ownsFullscreen && document.fullscreenElement) document.exitFullscreen().catch(()=>{});
-  refreshShop();
   (returnFocus?.hidden ? bookTrigger : returnFocus)?.focus({preventScroll:true});
 });
 
 function openProject(index) {
   const project = catalog[index];
   if (busy()) return;
-  if (project.dataset.game) return launchShop(project);
+  if (project.dataset.game) return launchGame(project);
   currentProject = index;
   viewerTitle.textContent = project.dataset.title;
   viewerStatus.textContent = "";
@@ -488,7 +489,7 @@ function growTree(scene, materials, mobile, sculpt) {
     }
   }
 
-  const filmAnchors = [];
+  const extraAnchors = [];
   primaryLimbs.forEach(({ path: points, width, fruit, reach = 0 }, index) => {
     const path = curve(points.map(([x, y, z], step) => [
       x * 1.63, y * 1.92 + Math.max(0, y - 15) ** 1.26 * .92 + step * .48, z * 1.38,
@@ -501,9 +502,10 @@ function growTree(scene, materials, mobile, sculpt) {
       anchors.push({ anchor: anchor.add(vec(0, -.4, diameter * .35 + .6)), reach });
     }
     // Follow the existing branches without changing the original six catalogue slots.
-    if (index === 11) filmAnchors[0] = { anchor: path.getPointAt(.48).add(vec(0,-.4,1)), reach: 1.4 };
-    if (index === 2) filmAnchors[1] = { anchor: path.getPointAt(.88).add(vec(0,-.4,1)), reach: 1.8 };
-    if (index === 4) filmAnchors[2] = { anchor: path.getPointAt(.91).add(vec(0,-.4,.5)), reach: 1.2 };
+    if (index === 11) extraAnchors[0] = { anchor: path.getPointAt(.48).add(vec(0,-.4,1)), reach: 1.4 };
+    if (index === 2) extraAnchors[1] = { anchor: path.getPointAt(.88).add(vec(0,-.4,1)), reach: 1.8 };
+    if (index === 0) extraAnchors[3] = { anchor: path.getPointAt(.34).add(vec(0,-.4,1)), reach: 1.6 };
+    if (index === 4) extraAnchors[2] = { anchor: path.getPointAt(.91).add(vec(0,-.4,.5)), reach: 1.2 };
     growBoughs(path, diameter, 13 + (index % 4) * 1.4, mobile ? 4 : 6, fruit ? .48 : .33);
   });
 
@@ -538,7 +540,7 @@ function growTree(scene, materials, mobile, sculpt) {
   tree.receiveShadow = true;
   scene.add(tree);
   growLeaves(scene, clusters, random, mobile);
-  return anchors.concat(filmAnchors);
+  return anchors.concat(extraAnchors);
 }
 
 function growLeaves(scene, clusters, random, mobile) {
@@ -1540,7 +1542,7 @@ async function startTree() {
   observer.observe(stage);
   new ResizeObserver(resize).observe(mount);
   document.addEventListener("visibilitychange", requestFrame);
-  for (const dialog of [viewer, shop]) dialog.addEventListener("close", () => {
+  for (const dialog of [viewer, gameViewer]) dialog.addEventListener("close", () => {
     if (tree) putBack();
     lastTime = 0;
     requestFrame();
@@ -1594,7 +1596,7 @@ function checkScene() {
     starter.disconnect();
     document.removeEventListener("visibilitychange", checkScene);
     viewer.removeEventListener("close", checkScene);
-    shop.removeEventListener("close", checkScene);
+    gameViewer.removeEventListener("close", checkScene);
   });
 }
 const starter = new IntersectionObserver(entries => {
@@ -1608,4 +1610,4 @@ starter.observe(stage);
 starter.observe(cinemaScreen);
 document.addEventListener("visibilitychange", checkScene);
 viewer.addEventListener("close", checkScene);
-shop.addEventListener("close", checkScene);
+gameViewer.addEventListener("close", checkScene);

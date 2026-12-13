@@ -981,29 +981,6 @@ img { display: block; max-width: 100%; }
   pointer-events: none;
 }
 .tree-marker:is(:hover, :focus-visible) span { opacity: 1; }
-.shop-fruit b {
-  position: absolute; width: 29px; height: 29px; border-radius: 48% 48% 44% 44%;
-  background: radial-gradient(ellipse at 50% 70%, #fff5aa, #ffc452 48%, #e87229bb 76%);
-  border: 1px solid #ffe198; box-shadow: 0 0 16px #ffac35, inset 0 -3px 6px #c8481966;
-  transition: transform .28s;
-}
-.shop-fruit b::before, .shop-fruit b::after {
-  content: ""; position: absolute; left: 5px; top: 12px; width: 17px; height: 10px;
-  background: linear-gradient(90deg,#693420 12%,#ffe293 12% 53%,#693420 53% 64%,#fff5cc 64% 90%,#693420 90%);
-  border-bottom: 2px solid #693420;
-}
-.shop-fruit b::after {
-  left: 3px; top: 6px; width: 21px; height: 7px; border-radius: 4px 4px 2px 2px;
-  background: repeating-linear-gradient(90deg,#a73522 0 4px,#fff5ce 4px 8px);
-}
-.shop-fruit::after { width: 3px; height: 3px; background: #fff9bc; translate: 0 0; box-shadow: -17px -7px 3px #ffe797,15px 11px 3px #fff9af; }
-.shop-fruit[data-lit] b, .shop-fruit:is(:hover,:focus-visible) b { transform:scale(1.22); box-shadow:0 0 10px #fff3a1,0 0 25px #ffad32; }
-.shop-fruit[data-lit]::after { box-shadow: -19px 4px 2px 1px #fff1a1, 20px 12px 3px #ffdf69, 15px -18px 3px 1px #fff, -14px -15px 4px #fff0a6; }
-@media (prefers-reduced-motion: no-preference) {
-  .shop-fruit::after { animation: shop-sparks 4s ease-in-out infinite alternate; }
-  @keyframes shop-sparks { from { transform: rotate(-15deg) translateY(-4px); } to { transform: rotate(32deg) translateY(3px); opacity:1; } }
-}
-.shop-fruit span { top: 44px; color: #ffe699; }
 .tree-marker:is(:hover, :focus-visible)::before { animation: none; scale: 1.36; opacity: .56; }
 .tree-stage:is([data-dragging], [data-harvesting]) .tree-markers { visibility: hidden; }
 .tree-stage:is([data-harvesting="tree"], [data-harvesting="flight"]) :is(.tree-render, .tree-view-controls, .fruit-book) { pointer-events: none; }
@@ -1063,7 +1040,7 @@ img { display: block; max-width: 100%; }
   position: absolute;
   z-index: 4;
   inset: auto auto clamp(14px, 3svh, 32px) var(--section-inset);
-  --book-size: min(660px, 87svh, calc(100vw - var(--section-inset) - var(--section-end)));
+  --book-size: min(960px, 154svh, calc(100vw - var(--section-inset) - var(--section-end)));
 }
 .fruit-book summary {
   display: flex;
@@ -1090,7 +1067,7 @@ img { display: block; max-width: 100%; }
   max-height: calc(100svh - var(--header-offset) - 115px);
   overflow: auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 12px;
   gap: 10px;
   border: 1px solid #caba8b78;
@@ -1117,35 +1094,33 @@ img { display: block; max-width: 100%; }
 .tree-project i { margin-left: 9px; width: 8px; height: 10px; border-radius: 75% 40%; background: var(--fruit-color); box-shadow: 0 0 9px var(--fruit-color); }
 .tree-project:is(:hover, :focus-visible) { border-color: var(--fruit-color); background: #efe0bb14; }
 .tree-project span { padding-right: 5px; overflow-wrap: anywhere; }
-.tree-project[data-game] { border-color: #dba35a94; background: #a06d2826; }
-.tree-project strong { float:right; margin-right:4px; color:#ffda86; font-size:12px; }
-#shop-viewer {
+#game-viewer {
   position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none;
   background: #141524; border: none; padding: 0; margin: 0; color: #ffebc7; overflow: hidden;
 }
-#shop-viewer[open] { display: grid; grid-template-rows: auto minmax(0,1fr); }
-#shop-viewer::backdrop { background:#141524; }
-.shop-toolbar {
+#game-viewer[open] { display: grid; grid-template-rows: auto minmax(0,1fr); }
+#game-viewer::backdrop { background:#141524; }
+.game-toolbar {
   background:#211b25; border-bottom:1px solid #ffb45645;
   display:grid; grid-template-columns:1fr auto 1fr; align-items:center;
   padding:env(safe-area-inset-top) max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left));
 }
-.shop-toolbar span { font:600 14px serif; letter-spacing:.2em; color:#ffd18a; }
-#shop-viewer button { color:inherit; padding:0 10px; background:transparent; font-size:13px; border:0; min-height:42px; }
-#shop-viewer button:hover { color:#fff; background:#ffb45624; }
-.shop-exit { justify-self:start; }
-.shop-screen { justify-self:end; }
-.shop-slot { position:relative; }
-.shop-slot iframe, .shop-slot [role=status] { width:100%; height:100%; position:absolute; inset:0; border:0; }
-.shop-slot [role=status] { display:grid; place-items:center; background:radial-gradient(ellipse,#553127,#171322 70%); }
+.game-toolbar span { font:600 14px serif; letter-spacing:.2em; color:#ffd18a; }
+#game-viewer button { color:inherit; padding:0 10px; background:transparent; font-size:13px; border:0; min-height:42px; }
+#game-viewer button:hover { color:#fff; background:#ffb45624; }
+.game-exit { justify-self:start; }
+.game-screen { justify-self:end; }
+.game-slot { position:relative; }
+.game-slot iframe, .game-slot [role=status] { width:100%; height:100%; position:absolute; inset:0; border:0; }
+.game-slot [role=status] { display:grid; place-items:center; background:radial-gradient(ellipse,#553127,#171322 70%); }
 @media (prefers-reduced-motion: no-preference) {
-  #shop-viewer[open]::after { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle,#fff3b0,#de782b 54%,#421d13); animation:shop-light .58s ease-out both; }
-  @keyframes shop-light { to { opacity:0; } }
+  #game-viewer[open]::after { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle,#fff7cc,var(--fruit-color) 54%,#151320); animation:game-light .58s ease-out both; }
+  @keyframes game-light { to { opacity:0; } }
 }
 @media (max-width: 700px) {
-  .tree-project[data-game] { grid-column:1/-1; grid-row:1; grid-template-columns:36% auto 1fr; padding:0; }
-  .tree-project[data-game] img { grid-column:1; }
   .tree-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; gap: 7px; }
+  .tree-project img { height:clamp(46px, calc(20svh - 85px), 105px); aspect-ratio:auto; }
+  .tree-project { padding-bottom: 5px; gap: 5px; }
   .tree-project { font-size: 12px; }
   .fruit-book summary { font-size: 13px; gap: 6px; padding-inline: 11px; }
 }
