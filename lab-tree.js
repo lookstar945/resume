@@ -125,9 +125,70 @@ function fallbackTree() {
 }
 window.portfolioMedia.watchdog(video, fallbackTree);
 
-function openVideo(index) {
+const shop = document.querySelector("#shop-viewer");
+const slot = shop.querySelector(".shop-slot");
+const screenButton = shop.querySelector(".shop-screen");
+const shopFruit = section.querySelector(".shop-fruit");
+const busy = () => viewer.open || shop.open;
+let ownsFullscreen = false;
+let loadTimeout;
+function refreshShop() {
+  try {
+    const day = JSON.parse(localStorage.getItem("resume:shop:v1:auto"))?.day;
+    if (day > 1) localStorage.setItem("resume:shop:lit", "1");
+    shopFruit.toggleAttribute("data-lit", localStorage.getItem("resume:shop:lit") === "1");
+    shopFruit.querySelector("span").textContent = "末日小卖部 · " + (day ? "第 " + day + " 天" : "游玩");
+  } catch {}
+}
+refreshShop();
+shop.querySelector(".shop-exit").onclick = () => shop.close();
+screenButton.hidden = !document.fullscreenEnabled;
+screenButton.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else { await document.documentElement.requestFullscreen(); ownsFullscreen = true; }
+    slot.querySelector("iframe")?.focus();
+  } catch { screenButton.hidden = true; }
+};
+document.addEventListener("fullscreenchange", () => {
+  screenButton.textContent = document.fullscreenElement ? "退出全屏" : "全屏";
+  if (!document.fullscreenElement) ownsFullscreen = false;
+});
+function launchShop(project) {
+  const frame = document.createElement("iframe");
+  frame.title = project.dataset.title;
+  frame.src = project.dataset.game;
+  const hint = document.createElement("div");
+  hint.setAttribute("role", "status");
+  hint.textContent = "正在点亮灯火街…";
+  slot.replaceChildren(frame, hint);
+  if (!shop.open) shop.showModal();
+  const ready = () => {
+    clearTimeout(loadTimeout);
+    hint.remove();
+    frame.focus({preventScroll:true});
+  };
+  const retry = () => {
+    const button = document.createElement("button");
+    button.textContent = "加载超时，点击重试";
+    button.onclick = () => launchShop(project);
+    hint.replaceChildren(button);
+  };
+  frame.onload = () => frame.contentDocument?.querySelector("#game") ? ready() : retry();
+  loadTimeout = setTimeout(retry, 30000);
+}
+shop.addEventListener("close", () => {
+  clearTimeout(loadTimeout);
+  slot.replaceChildren();
+  if (ownsFullscreen && document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  refreshShop();
+  (returnFocus?.hidden ? bookTrigger : returnFocus)?.focus({preventScroll:true});
+});
+
+function openProject(index) {
   const project = catalog[index];
-  if (viewer.open) return;
+  if (busy()) return;
+  if (project.dataset.game) return launchShop(project);
   currentProject = index;
   viewerTitle.textContent = project.dataset.title;
   viewerStatus.textContent = "";
@@ -168,11 +229,11 @@ async function flyFromSelection(index, origin) {
     fruit.remove();
     stage.removeAttribute("data-harvesting");
   }
-  openVideo(index);
+  openProject(index);
 }
 
 function pickProject(index, fromBook = false) {
-  if (viewer.open || (stage.hasAttribute("data-harvesting") && stage.dataset.harvesting !== "return")) return;
+  if (busy() || (stage.hasAttribute("data-harvesting") && stage.dataset.harvesting !== "return")) return;
   const origin = (fromBook ? catalog[index].querySelector("i") : markers[index]).getBoundingClientRect();
   returnFocus = fromBook ? bookTrigger : markers[index];
   if (fromBook) {
@@ -180,7 +241,7 @@ function pickProject(index, fromBook = false) {
     bookTrigger.focus({ preventScroll: true });
   }
   if (!tree?.pick(index, origin)) {
-    if (reduced.matches) openVideo(index);
+    if (reduced.matches) openProject(index);
     else flyFromSelection(index, origin);
   }
 }
@@ -442,6 +503,7 @@ function growTree(scene, materials, mobile, sculpt) {
     // Follow the existing branches without changing the original six catalogue slots.
     if (index === 11) filmAnchors[0] = { anchor: path.getPointAt(.48).add(vec(0,-.4,1)), reach: 1.4 };
     if (index === 2) filmAnchors[1] = { anchor: path.getPointAt(.88).add(vec(0,-.4,1)), reach: 1.8 };
+    if (index === 4) filmAnchors[2] = { anchor: path.getPointAt(.91).add(vec(0,-.4,.5)), reach: 1.2 };
     growBoughs(path, diameter, 13 + (index % 4) * 1.4, mobile ? 4 : 6, fruit ? .48 : .33);
   });
 
@@ -1299,17 +1361,17 @@ async function startTree() {
 
   function requestFrame() {
     clearTimeout(ambientTimer);
-    if (!animation && size && (visible || harvest) && !document.hidden && !viewer.open) animation = requestAnimationFrame(render);
+    if (!animation && size && (visible || harvest) && !document.hidden && !busy()) animation = requestAnimationFrame(render);
   }
 
   function render(time) {
     animation = 0;
-    if ((!visible && !harvest) || document.hidden || viewer.open) return;
+    if ((!visible && !harvest) || document.hidden || busy()) return;
     // Leave the last close-up on screen for a paint before the modal covers it.
     if (harvest?.arrived) {
       picked = { index: harvest.index, fruit: harvest.fruit };
       harvest = null;
-      openVideo(picked.index);
+      openProject(picked.index);
       return;
     }
     const dt = lastTime ? Math.min(.095, (time - lastTime) / 1000) : 0;
@@ -1478,7 +1540,7 @@ async function startTree() {
   observer.observe(stage);
   new ResizeObserver(resize).observe(mount);
   document.addEventListener("visibilitychange", requestFrame);
-  viewer.addEventListener("close", () => {
+  for (const dialog of [viewer, shop]) dialog.addEventListener("close", () => {
     if (tree) putBack();
     lastTime = 0;
     requestFrame();
@@ -1515,7 +1577,7 @@ let screening = false;
 let started = false;
 let resumeBuild;
 function sceneWanted() {
-  return inView && !screening && !document.hidden && !viewer.open;
+  return inView && !screening && !document.hidden && !busy();
 }
 function checkScene() {
   if (!sceneWanted()) return;
@@ -1527,11 +1589,12 @@ function checkScene() {
   started = true;
   startTree().then((scene) => { tree = scene; }).catch((error) => {
     console.warn("建木场景加载失败", error);
-    status.textContent = "当前浏览器无法加载三维视图，可从果实图鉴打开视频。";
+    status.textContent = "当前浏览器无法加载三维视图，可从果实图鉴打开作品。";
   }).finally(() => {
     starter.disconnect();
     document.removeEventListener("visibilitychange", checkScene);
     viewer.removeEventListener("close", checkScene);
+    shop.removeEventListener("close", checkScene);
   });
 }
 const starter = new IntersectionObserver(entries => {
@@ -1545,3 +1608,4 @@ starter.observe(stage);
 starter.observe(cinemaScreen);
 document.addEventListener("visibilitychange", checkScene);
 viewer.addEventListener("close", checkScene);
+shop.addEventListener("close", checkScene);
