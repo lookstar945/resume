@@ -8,5 +8,5 @@
 .shop-files button,#loading button{cursor:pointer;min-height:44px;background:#ffce79;color:#402219;font-size:15px;font-weight:700;border-radius:8px;border:0;width:100%;margin-top:6px;padding:8px}
 .shop-files #leave{background:#46435b;color:#fff2d3}
 .shop-files button:disabled{opacity:.4}
-#loading[data-failed]{pointer-events:auto;z-index:999;display:grid;place-items:center}
+#loading{pointer-events:auto;z-index:999;display:grid;place-items:center;background:linear-gradient(#12121bc9,#14131eef),var(--street) center/cover}
 #loading button{width:auto;padding:10px 20px}
