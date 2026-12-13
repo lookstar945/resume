@@ -520,7 +520,7 @@ fruitBook.addEventListener("keydown", (event) => {
 });
 let labModule;
 function loadLab() {
-  labModule ??= import("./app.js?v=tree10").catch((error) => {
+  labModule ??= import("./app.js?v=tree11").catch((error) => {
     labModule = undefined;
     labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，请在果实图鉴中重试。";
     console.warn("建木脚本加载失败", error);

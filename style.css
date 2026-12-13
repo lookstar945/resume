@@ -1040,7 +1040,7 @@ img { display: block; max-width: 100%; }
   position: absolute;
   z-index: 4;
   inset: auto auto clamp(14px, 3svh, 32px) var(--section-inset);
-  --book-size: min(960px, 154svh, calc(100vw - var(--section-inset) - var(--section-end)));
+  --book-size: min(1080px, calc(100vw - var(--section-inset) - var(--section-end)));
 }
 .fruit-book summary {
   display: flex;
@@ -1066,10 +1066,13 @@ img { display: block; max-width: 100%; }
   width: var(--book-size);
   max-height: calc(100svh - var(--header-offset) - 115px);
   overflow: auto;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  --columns: 6;
+  --gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   padding: 12px;
-  gap: 10px;
+  gap: var(--gap);
   border: 1px solid #caba8b78;
   border-radius: 6px;
   background: #0e1d19ef;
@@ -1077,6 +1080,8 @@ img { display: block; max-width: 100%; }
   box-shadow: 0 18px 52px #040c08a8;
 }
 .tree-project {
+  flex: 0 0 calc((100% + var(--gap)) / var(--columns) - var(--gap));
+  min-width: 0;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 8px;
@@ -1117,16 +1122,23 @@ img { display: block; max-width: 100%; }
   #game-viewer[open]::after { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(circle,#fff7cc,var(--fruit-color) 54%,#151320); animation:game-light .58s ease-out both; }
   @keyframes game-light { to { opacity:0; } }
 }
+@media (max-width: 1050px) {
+  .tree-catalog { --columns: 4; }
+}
 @media (max-width: 700px) {
-  .tree-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; gap: 7px; }
-  .tree-project img { height:clamp(46px, calc(20svh - 85px), 105px); aspect-ratio:auto; }
-  .tree-project { padding-bottom: 5px; gap: 5px; }
-  .tree-project { font-size: 12px; }
+  .tree-catalog { --columns: 2; --gap: 7px; padding: 8px; }
+  .tree-project img { height:clamp(44px, calc(16.66svh - 73px), 105px); aspect-ratio:auto; }
+  .tree-project { font-size: 12px; padding-bottom: 5px; gap: 5px; }
   .fruit-book summary { font-size: 13px; gap: 6px; padding-inline: 11px; }
+}
+@media (max-width: 700px) and (max-height: 710px) {
+  .tree-catalog { --gap: 5px; padding: 6px; }
+  .tree-project { gap: 3px; padding-bottom: 3px; }
+  .tree-project img { height: clamp(36px, calc(16.66svh - 69px), 49px); }
 }
 @media (max-height: 500px) {
   .tree-project img { aspect-ratio: 3.5; }
-  .tree-catalog { padding: 7px; gap: 6px; }
+  .tree-catalog { padding: 7px; --gap: 6px; }
 }
 .gallery-frame,
 #viewer-image,
