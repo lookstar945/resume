@@ -1040,7 +1040,7 @@ img { display: block; max-width: 100%; }
   position: absolute;
   z-index: 4;
   inset: auto auto clamp(14px, 3svh, 32px) var(--section-inset);
-  --book-size: min(570px, calc(100vw - var(--section-inset) - var(--section-end)));
+  --book-size: min(748px, calc(100vw - var(--section-inset) - var(--section-end)));
 }
 .fruit-book summary {
   display: flex;
@@ -1067,7 +1067,7 @@ img { display: block; max-width: 100%; }
   max-height: calc(100svh - var(--header-offset) - 115px);
   overflow: auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 12px;
   gap: 10px;
   border: 1px solid #caba8b78;
@@ -1093,7 +1093,8 @@ img { display: block; max-width: 100%; }
 .tree-project img { grid-column: 1/-1; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; }
 .tree-project i { margin-left: 9px; width: 8px; height: 10px; border-radius: 75% 40%; background: var(--fruit-color); box-shadow: 0 0 9px var(--fruit-color); }
 .tree-project:is(:hover, :focus-visible) { border-color: var(--fruit-color); background: #efe0bb14; }
-@media (max-width: 570px) {
+.tree-project span { padding-right: 5px; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
   .tree-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; gap: 7px; }
   .tree-project { font-size: 12px; }
   .fruit-book summary { font-size: 13px; gap: 6px; padding-inline: 11px; }

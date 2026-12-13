@@ -427,6 +427,7 @@ function growTree(scene, materials, mobile, sculpt) {
     }
   }
 
+  const filmAnchors = [];
   primaryLimbs.forEach(({ path: points, width, fruit, reach = 0 }, index) => {
     const path = curve(points.map(([x, y, z], step) => [
       x * 1.63, y * 1.92 + Math.max(0, y - 15) ** 1.26 * .92 + step * .48, z * 1.38,
@@ -438,6 +439,9 @@ function growTree(scene, materials, mobile, sculpt) {
       // Hang below the foliage so the project markers stay visible from the entry view.
       anchors.push({ anchor: anchor.add(vec(0, -.4, diameter * .35 + .6)), reach });
     }
+    // Follow the existing branches without changing the original six catalogue slots.
+    if (index === 11) filmAnchors[0] = { anchor: path.getPointAt(.48).add(vec(0,-.4,1)), reach: 1.4 };
+    if (index === 2) filmAnchors[1] = { anchor: path.getPointAt(.88).add(vec(0,-.4,1)), reach: 1.8 };
     growBoughs(path, diameter, 13 + (index % 4) * 1.4, mobile ? 4 : 6, fruit ? .48 : .33);
   });
 
@@ -472,7 +476,7 @@ function growTree(scene, materials, mobile, sculpt) {
   tree.receiveShadow = true;
   scene.add(tree);
   growLeaves(scene, clusters, random, mobile);
-  return anchors;
+  return anchors.concat(filmAnchors);
 }
 
 function growLeaves(scene, clusters, random, mobile) {
