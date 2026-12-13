@@ -91,12 +91,10 @@ function toggleVideo() {
 }
 
 const quality = viewer.querySelector(".tree-quality");
-let sourceVersion = 0;
 let wantedTime = 0, wantedPlayback = false;
 video.addEventListener("play", () => { wantedPlayback = true; });
 video.addEventListener("pause", () => { if (video.readyState && !video.error) wantedPlayback = false; });
-function playRendition(high, at, resume) {
-  const version = ++sourceVersion;
+function playRendition(high, at, resume, retryUrl) {
   wantedTime = at;
   wantedPlayback = resume;
   video.preload = "metadata";
@@ -107,23 +105,21 @@ function playRendition(high, at, resume) {
   quality.title = "切换至" + labels[Number(!high)];
   quality.setAttribute("aria-label", "当前" + quality.textContent + "，" + quality.title);
   viewerStatus.textContent = "";
-  video.src = high ? regular.replace(".mp4", "-hq.mp4") : regular;
-  if (at > 0) video.addEventListener("loadedmetadata", () => {
-    if (sourceVersion === version) video.currentTime = Math.min(at, video.duration);
-  }, { once: true });
+  treeSource(high ? regular.replace(".mp4", "-hq.mp4") : regular, at, retryUrl);
   if (resume) playVideo();
 }
 quality.addEventListener("click", () => {
-  video.dataset.manual = "true";
   if (currentProject >= 0 && !quality.hidden) playRendition(quality.dataset.high !== "true", video.readyState ? video.currentTime : wantedTime, !video.paused);
 });
-viewer.addEventListener("close", () => { sourceVersion++; quality.hidden = true; });
-function fallbackTree() {
-  if (!viewer.open || currentProject < 0 || !video.src.includes('-hq.mp4')) return false;
-  playRendition(false, video.currentTime || wantedTime, video.error ? wantedPlayback : !video.paused);
-  return true;
-}
-window.portfolioMedia.watchdog(video, fallbackTree);
+viewer.addEventListener("close", () => { quality.hidden = true; });
+const treeSource = window.portfolioMedia.watchdog(video, {
+  active: () => viewer.open && currentProject >= 0,
+  wanted: () => wantedPlayback,
+  reload(at, play, address) {
+    playRendition(Boolean(address) && quality.dataset.high === "true", at, play, address);
+  },
+  failed() { viewerStatus.textContent = "这段视频暂时无法播放，请稍后重试。"; }
+});
 
 const gameViewer = document.querySelector("#game-viewer");
 const slot = gameViewer.querySelector(".game-slot");
@@ -149,7 +145,7 @@ function launchGame(project) {
   frame.title = project.dataset.title;
   gameViewer.style.setProperty("--fruit-color", project.dataset.fruit);
   gameViewer.querySelector("#game-title").textContent = frame.title;
-  frame.src = project.dataset.game;
+  frame.src = project.dataset.game + "?v=route1";
   const hint = document.createElement("div");
   hint.setAttribute("role", "status");
   hint.textContent = "正在载入《" + frame.title + "》…";
@@ -195,9 +191,8 @@ function openProject(index) {
   viewerStatus.textContent = "";
   video.setAttribute("aria-label", project.dataset.title);
   player.style.removeProperty("--viewer-ratio");
-  video.poster = project.dataset.poster;
+  window.portfolioMedia.art(video, "poster", project.dataset.poster);
   quality.hidden = !project.dataset.video.includes("lab-autowin.mp4");
-  video.dataset.manual = "false";
   const dataSaver = navigator.connection?.saveData || /^(slow-2g|2g|3g)$/.test(navigator.connection?.effectiveType);
   playRendition(!quality.hidden && !dataSaver, 0, false);
   wantedPlayback = true;
@@ -275,10 +270,6 @@ video.addEventListener("loadedmetadata", () => {
   if (video.videoHeight) player.style.setProperty("--viewer-ratio", video.videoWidth / video.videoHeight);
 });
 video.addEventListener("playing", () => { viewerStatus.textContent = ""; });
-video.addEventListener("error", () => {
-  if (!viewer.open || currentProject < 0) return;
-  if (!fallbackTree()) viewerStatus.textContent = "这段视频暂时无法播放。";
-});
 viewer.addEventListener("close", () => {
   if (viewer.open) return;
   scrubbing = false;
@@ -297,10 +288,17 @@ function seeded(seed) {
   };
 }
 
+async function loadTexture(loader, file) {
+  const data = await window.MediaRoutes.blob(file, "image/jpeg");
+  const objectUrl = URL.createObjectURL(data);
+  try { return await loader.loadAsync(objectUrl); }
+  finally { URL.revokeObjectURL(objectUrl); }
+}
+
 async function loadSurfaces() {
   const loader = new T.TextureLoader();
   async function texture(file, color = false) {
-    const map = await loader.loadAsync("https://lookstar-resume-media.resume-media.workers.dev/view/lab-" + file + ".jpg");
+    const map = await loadTexture(loader, "https://lookstar945-media.pages.dev/view/lab-" + file + ".jpg");
     map.wrapS = map.wrapT = T.RepeatWrapping;
     map.anisotropy = 8;
     if (color) map.colorSpace = T.SRGBColorSpace;
@@ -1248,8 +1246,9 @@ async function startTree() {
   const mobile = matchMedia("(pointer: coarse)").matches;
   const [materials, earth, gltf] = await Promise.all([
     loadSurfaces(),
-    new T.TextureLoader().loadAsync("https://lookstar-resume-media.resume-media.workers.dev/view/jianmu-earth.jpg"),
-    new GLTFLoader().loadAsync("https://lookstar-resume-media.resume-media.workers.dev/view/jianmu-blender.glb?v=light").catch((error) => {
+    loadTexture(new T.TextureLoader(), "https://lookstar945-media.pages.dev/view/jianmu-earth.jpg"),
+    window.MediaRoutes.blob("https://lookstar945-media.pages.dev/view/jianmu-blender.glb?v=light", "model/gltf-binary")
+      .then(file => file.arrayBuffer()).then(data => new GLTFLoader().parseAsync(data, "")).catch((error) => {
       console.warn("建木 Blender 模型加载失败，改用程序生成模型。", error);
       return null;
     }),

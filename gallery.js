@@ -1,54 +1,141 @@
-// Media is served exclusively by the R2 display Worker.
-const mediaWarning = document.getElementById('media-unavailable');
-const firstImage = document.querySelector('.is-main img');
+// Route every display request through the same pair of Cloudflare endpoints.
+const routes = window.MediaRoutes;
+const mediaWarning = document.getElementById("media-unavailable");
+const firstImage = document.querySelector(".is-main img");
 if (firstImage) {
-  const showWarning = () => { if (!firstImage.naturalWidth) mediaWarning.hidden = false; };
-  const ready = () => { mediaWarning.hidden = true; };
+  const showWarning = () => {
+    if (!document.querySelector(".is-current .is-main img")?.naturalWidth) mediaWarning.hidden = false;
+  };
   const timer = setTimeout(showWarning, 18000);
-  firstImage.addEventListener('error',showWarning);
-  firstImage.addEventListener('load',()=>{clearTimeout(timer);ready()});
-  if (firstImage.complete && !firstImage.naturalWidth) showWarning();
-  document.addEventListener('load',e=>{if(e.target.matches?.('.is-main img'))ready()},true);
-  mediaWarning.querySelector('button').addEventListener('click',()=>location.reload());
-  mediaWarning.querySelector('a').addEventListener('click',()=>{mediaWarning.hidden=true});
+  firstImage.addEventListener("error", showWarning);
+  document.addEventListener("load", event => {
+    if (event.target.matches?.(".is-main img")) {
+      clearTimeout(timer);
+      mediaWarning.hidden = true;
+    }
+  }, true);
+  routes.image(firstImage, firstImage.src);
+  mediaWarning.querySelector("button").addEventListener("click", () => location.reload());
+  mediaWarning.querySelector("a").addEventListener("click", () => { mediaWarning.hidden = true; });
 }
-window.portfolioMedia = (() => {
-  function watchdog(video, fallback) {
-    let timeout, notice, lastByte;
-    video.addEventListener('progress',()=>{lastByte=performance.now()});
-    const host=video.closest('.tree-player');
-    const clear = () => {
-      clearTimeout(timeout);
-      clearTimeout(notice);
-      host?.removeAttribute('data-buffering');
-    };
-    const arm = () => {
-      clear();
-      if (host && video.getAttribute('src')) {
-        notice=setTimeout(() => {
-          if (video.readyState < 3 && (!video.paused || !video.readyState)) host.setAttribute('data-buffering','正在缓冲…');
-        },1500);
-      }
-      if (video.hasAttribute('src') && (!video.paused || video.readyState < 1)) {
-        const address = video.src;
-        lastByte=performance.now();
-        const cutoff=video.dataset.manual==='true'?90000:18000;
-        const check = () => {
-          if (address === video.src && video.readyState < 3 && (!video.paused || video.readyState < 1)) {
-            const remaining=cutoff-(performance.now()-lastByte);
-            if(remaining>0)timeout=setTimeout(check,remaining+1);
-            else fallback();
-          }
-        };
-        timeout = setTimeout(check,cutoff);
-      }
-    };
-    for (const event of ['loadstart','waiting','seeking','stalled']) video.addEventListener(event,arm);
-    for (const event of ['canplay','playing','error','emptied','ended']) video.addEventListener(event,clear);
-  }
-  return {watchdog};
-})();
+for (const img of document.querySelectorAll("img[data-media]")) routes.image(img, img.dataset.media);
 
+const download = document.querySelector(".resume-download");
+routes.ready.then(() => { download.href = routes.url(download.href); });
+download.addEventListener("click", async event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (download.hasAttribute("aria-busy")) return;
+  download.setAttribute("aria-busy","true");
+  download.firstChild.textContent = "下载中…";
+  try {
+    const pdf = await routes.blob(download.href, "application/pdf");
+    const link = document.createElement("a");
+    link.download = download.download;
+    link.href = URL.createObjectURL(pdf);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    download.firstChild.textContent = "下载简历";
+  } catch {
+    download.firstChild.textContent = "重新下载";
+  } finally { download.removeAttribute("aria-busy"); }
+});
+
+// Load CSS artwork and posters on demand. A late response must never replace
+// the cover of a more recently selected film.
+const artwork = new WeakMap();
+function art(element, property, file) {
+  const img = new Image();
+  const entries = artwork.get(element) || {};
+  artwork.set(element, entries);
+  entries[property] = img;
+  if (property === "poster" || property === "--signature") img.crossOrigin = "anonymous";
+  if (property === "poster") element.removeAttribute("poster");
+  img.onload = () => {
+    if (entries[property] !== img) return;
+    if (property === "poster") element.poster = img.src;
+    else element.style.setProperty(property, 'url("' + img.src + '")');
+    delete entries[property];
+  };
+  routes.image(img, file);
+}
+
+// Keep native video range streaming, including scrubbing and fullscreen.
+// Retry a stalled rendition before reducing quality. Never retry after close.
+function watchdog(video, {active, wanted, reload, failed}) {
+  const host = video.closest(".tree-player");
+  let timer, notice, position = 0, attempts = 0, start = 0, exhausted = false;
+  let pending = false;
+  function clear() {
+    clearTimeout(timer);
+    clearTimeout(notice);
+    host?.removeAttribute("data-buffering");
+  }
+  function recover() {
+    clear();
+    if (exhausted || !active() || !video.hasAttribute("src") || video.ended) return;
+    if (video.readyState && !video.error && !pending) position = video.currentTime;
+    const resume = wanted();
+    if (attempts < 2) {
+      const next = routes.retry(video.src, attempts === 1);
+      attempts++;
+      reload(position, resume, next);
+    } else if (video.src.includes("-hq.mp4")) {
+      reload(position, resume, null);
+    } else {
+      exhausted = true;
+      video.pause();
+      failed();
+    }
+  }
+  function arm() {
+    clear();
+    if (exhausted || !active() || !video.hasAttribute("src") || video.ended ||
+        (video.paused && video.readyState && !video.seeking)) return;
+    const last = video.currentTime;
+    notice = setTimeout(() => {
+      if (video.readyState < 3) host?.setAttribute("data-buffering", "正在缓冲…");
+    }, 1500);
+    timer = setTimeout(() => {
+      if (document.hidden || (video.paused && video.readyState && !video.seeking)) return clear();
+      if (video.currentTime !== last && !video.seeking) return arm();
+      recover();
+    }, attempts ? 16000 : 10000);
+  }
+  video.addEventListener("timeupdate", () => {
+    if (video.error || !video.readyState || pending) return;
+    position = video.currentTime;
+    if (attempts && position > start + 4) attempts = 0;
+  });
+  video.addEventListener("seeking", () => {
+    if (video.readyState && !pending) position = video.currentTime;
+  });
+  video.addEventListener("loadedmetadata", () => {
+    pending = false;
+    if (position > 0) video.currentTime = Math.min(position, video.duration);
+  });
+  video.addEventListener("playing", () => {
+    if (attempts) routes.recovered(video.src);
+    clear();
+  });
+  video.addEventListener("error", () => { if (video.error) recover(); });
+  for (const name of ["loadstart","play","waiting","seeking","stalled"]) video.addEventListener(name, arm);
+  for (const name of ["emptied","ended","pause","canplay"]) video.addEventListener(name, clear);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && video.readyState < 3) arm();
+  });
+  return (file, at, retryUrl) => {
+    clear();
+    if (!retryUrl) attempts = 0;
+    exhausted = false;
+    pending = true;
+    position = start = at;
+    video.src = retryUrl || routes.url(file);
+  };
+}
+window.portfolioMedia = {watchdog, art};
 
 const stage = document.querySelector("#gallery-scene");
 const viewport = document.querySelector("#gallery-viewport");
@@ -137,7 +224,7 @@ function createThumbnail(work, index) {
   img.loading = "lazy";
   img.decoding = "async";
   img.alt = work.description;
-  img.src = work.thumb;
+  routes.image(img, work.thumb);
   img.draggable = false;
   button.append(img, number(index + 1));
   return button;
@@ -171,7 +258,7 @@ function createFrame(index, main, hidden) {
   frame.setAttribute("aria-label", (main ? "打开" : "聚焦") + "第 " + (index + 1) + " 张作品，" + work.description);
   img.decoding = "async";
   img.fetchPriority = main ? "high" : "low";
-  if (!hidden) img.src = main ? work.preview : work.thumb;
+  if (!hidden) routes.image(img, main ? work.preview : work.thumb);
   img.width = Number(work.width);
   img.height = Number(work.height);
   img.alt = work.description;
@@ -219,7 +306,7 @@ function positionOrbit(cards, progress = 0) {
 }
 
 function setWash(element, index) {
-  element.style.setProperty("--gallery-wash", 'url("' + works[index].preview.replace("-small.jpg", "-wash.jpg") + '")');
+  art(element, "--gallery-wash", works[index].preview.replace("-small.jpg", "-wash.jpg"));
 }
 
 // Give the first paint and the visible preview priority over the full-resolution decode.
@@ -230,7 +317,7 @@ function refineMainImage() {
   if (refining.has(image)) return;
   const { file: source, width, height } = works[current];
   const pixels = Math.max(image.offsetWidth / width, image.offsetHeight / height) * Math.max(width, height);
-  if (navigator.connection?.saveData || image.src.endsWith(source) ||
+  if (navigator.connection?.saveData || image.src === routes.url(source) ||
       pixels * window.devicePixelRatio <= 1920) return;
   refining.add(image);
   const upgrade = async () => {
@@ -239,7 +326,7 @@ function refineMainImage() {
       const original = new Image();
       original.crossOrigin = "anonymous";
       original.fetchPriority = "low";
-      original.src = source;
+      routes.image(original, source);
       await original.decode();
       if (stageVisible && currentPanel.contains(image)) image.src = original.src;
     } catch { /* Keep the preview if the full image is unavailable. */ }
@@ -253,7 +340,7 @@ function refineMainImage() {
 
 function prepareTransition(index, direction) {
   for (const card of currentPanel.querySelectorAll(".orbit-card img:not([src])")) {
-    card.src = works[card.parentElement.dataset.frame].thumb;
+    routes.image(card, works[card.parentElement.dataset.frame].thumb);
   }
   renderPanel(incomingPanel, index);
   setWash(incomingWash, index);
@@ -492,6 +579,7 @@ reducedMotion.addEventListener("change", (event) => {
   if (event.matches && !gesture?.dragging) finishTransition();
   updateAutoplay();
 });
+setWash(currentWash, current);
 renderPanel(currentPanel, current, currentPanel.querySelector(".is-main"));
 stage.dataset.intro = "";
 new ResizeObserver(() => {
@@ -520,7 +608,7 @@ fruitBook.addEventListener("keydown", (event) => {
 });
 let labModule;
 function loadLab() {
-  labModule ??= import("./app.js?v=tree11").catch((error) => {
+  labModule ??= import("./app.js?v=route1").catch((error) => {
     labModule = undefined;
     labSection.querySelector(".tree-status").textContent = "建木暂时无法加载，请在果实图鉴中重试。";
     console.warn("建木脚本加载失败", error);
@@ -581,42 +669,8 @@ function releaseDetail() {
   detailURL = null;
 }
 
-// Keep successfully received bytes across dropped connections. A server that
-// ignores the Range header returns a complete 200 response, so start over.
-async function loadDetail(file, signal) {
-  const chunks = [];
-  let received = 0;
-  let total = 0;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      const headers = received ? { Range: "bytes=" + received + "-" } : {};
-      const response = await fetch(file, { headers, signal, priority: "high", credentials: "omit" });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      if (response.status === 206) {
-        const range = response.headers.get("Content-Range")?.match(/^bytes (\d+)-\d+\/(\d+)$/);
-        if (!range || Number(range[1]) !== received) throw new Error("Unexpected image range");
-        total = Number(range[2]);
-      } else {
-        received = chunks.length = 0;
-        total = Number(response.headers.get("Content-Length"));
-      }
-      if (!response.body) return response.blob();
-      const reader = response.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (signal.aborted) throw signal.reason;
-        received += value.byteLength;
-        chunks.push(value);
-        if (total) nativeButton.textContent = Math.min(99, Math.floor(received * 100 / total)) + "%";
-      }
-      if (total && received !== total) throw new Error("Incomplete image");
-      return new Blob(chunks, { type: "image/jpeg" });
-    } catch (error) {
-      if (signal.aborted || attempt === 3) throw error;
-      await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
-    }
-  }
+function loadDetail(file, signal) {
+  return routes.blob(file, "image/jpeg", {signal, progress: percent => { nativeButton.textContent = percent + "%"; }});
 }
 
 async function openWork(index) {
@@ -634,7 +688,7 @@ async function openWork(index) {
   nativeButton.textContent = "0%";
   nativeButton.title = "正在加载原图";
   nativeButton.setAttribute("aria-label", nativeButton.title);
-  viewerImage.src = work.preview;
+  routes.image(viewerImage, work.preview);
   if (!viewer.open) viewer.showModal();
   zoomViewer(1);
   updateAutoplay();
@@ -771,8 +825,8 @@ const cinemaStatus = document.querySelector("#cinema-status");
 const films = screeningButtons.map((button) => ({
   title: button.querySelector("strong").textContent,
   thumbnail: button.querySelector("img").dataset.src,
-  src: "https://lookstar-resume-media.resume-media.workers.dev/view/cinema-" + button.dataset.film + ".mp4?v=hd3",
-  poster: "https://lookstar-resume-media.resume-media.workers.dev/view/cinema-" + button.dataset.film + ".jpg?v=posters3",
+  src: "https://lookstar945-media.pages.dev/view/cinema-" + button.dataset.film + ".mp4?v=hd3",
+  poster: "https://lookstar945-media.pages.dev/view/cinema-" + button.dataset.film + ".jpg?v=posters3",
   duration: button.querySelector("small").textContent,
 }));
 let currentFilm = 0;
@@ -801,7 +855,7 @@ function setReelPreview(button) {
 }
 
 function updateReelLabel(index) {
-  deck.style.setProperty("--record-art", `url("${films[index].thumbnail}")`);
+  art(deck, "--record-art", films[index].thumbnail);
 }
 
 function dragSelection(travel) {
@@ -825,33 +879,34 @@ const filmQuality = document.querySelector("#cinema-quality");
 const highQualityFilms = new Set(["dragon-breath","crown-world","crown-id"]);
 let highQuality = !navigator.connection?.saveData && !/^(slow-2g|2g|3g)$/.test(navigator.connection?.effectiveType);
 let pendingPosition = 0;
-function setFilmSource(at, play) {
+function setFilmSource(at, play, retryUrl) {
   const src = films[currentFilm].src;
   const high = highQuality && !filmQuality.hidden;
   filmQuality.textContent = high ? "原画" : "流畅";
   filmQuality.title = high ? "切换至流畅播放" : "切换至原始码率";
   filmQuality.setAttribute("aria-label", "当前" + filmQuality.textContent + "，" + filmQuality.title);
-  const revision = ++cinemaRevision;
+  ++cinemaRevision;
   pendingPosition = at;
   player.preload = "metadata";
-  player.src = high ? src.replace(".mp4", "-hq.mp4") : src;
-  if (at > 0) player.addEventListener("loadedmetadata", () => {
-    if (revision === cinemaRevision) player.currentTime = Math.min(player.duration, at);
-  }, { once:true });
+  filmSource(high ? src.replace(".mp4", "-hq.mp4") : src, at, retryUrl);
   if (play) playFilm();
 }
 filmQuality.addEventListener("click", () => {
-  player.dataset.manual = "true";
   highQuality = !highQuality;
   setFilmSource(player.readyState ? player.currentTime : pendingPosition, !player.paused);
 });
-function fallbackFilm() {
-  if (!player.src.includes('-hq.mp4')) return false;
-  highQuality = false;
-  setFilmSource(player.currentTime || pendingPosition, cinemaVisible && cinemaWanted && !document.hidden);
-  return true;
-}
-window.portfolioMedia.watchdog(player, fallbackFilm);
+const filmSource = watchdog(player, {
+  active: () => cinemaVisible || document.fullscreenElement === projector,
+  wanted: () => cinemaWanted && !document.hidden,
+  reload(at, play, address) {
+    if (!address) highQuality = false;
+    setFilmSource(at, play, address);
+  },
+  failed() {
+    revealFilm();
+    cinemaStatus.textContent = "影片暂时无法播放，可以选择另一部。";
+  }
+});
 function loadFilm(index) {
   const film = films[index];
   const focused = reel.contains(document.activeElement);
@@ -860,7 +915,7 @@ function loadFilm(index) {
   cinemaStatus.textContent = "";
   shutterAnimation?.cancel();
   projector.toggleAttribute("data-changing", !reducedMotion.matches);
-  player.poster = film.poster;
+  art(player, "poster", film.poster);
   player.setAttribute("aria-label", film.title);
   if (!reelPointer?.dragging) updateReelLabel(index);
   cinemaTime.value = "0:00 / " + film.duration;
@@ -873,7 +928,6 @@ function loadFilm(index) {
     if (focused) screeningButtons[index].focus({ preventScroll: true });
     centerReel(index, true);
   }
-  player.dataset.manual = "false";
   filmQuality.hidden = !highQualityFilms.has(screeningButtons[index].dataset.film);
   setFilmSource(0, false);
 }
@@ -1020,10 +1074,10 @@ function warmCinema() {
   posterObserver.disconnect();
   for (const button of screeningButtons) {
     const img = button.querySelector("img");
-    if (!img.hasAttribute("src")) img.src = img.dataset.src;
+    if (!img.hasAttribute("src")) routes.image(img, img.dataset.src);
   }
   updateReelLabel(currentFilm);
-  if (!player.poster) player.poster = films[currentFilm].poster;
+  if (!player.poster) art(player, "poster", films[currentFilm].poster);
 }
 
 [playButton, playOverlay, player].forEach((element) => element.addEventListener("click", toggleFilm));
@@ -1053,11 +1107,6 @@ document.addEventListener("fullscreenchange", () => {
 player.addEventListener("loadeddata", revealFilm);
 player.addEventListener("playing", revealFilm);
 player.addEventListener("ended", () => moveFilm(1));
-player.addEventListener("error", () => {
-  if (player.error && fallbackFilm()) return;
-  revealFilm();
-  cinemaStatus.textContent = "影片暂时无法播放，可以选择另一部。";
-});
 
 cinema.addEventListener("pointermove", (event) => {
   if (!pointerMotion.matches || event.pointerType !== "mouse" || event.buttons || document.fullscreenElement) return;
@@ -1077,12 +1126,18 @@ function centerScreen() {
 cinema.addEventListener("pointerleave", centerScreen);
 pointerMotion.addEventListener("change", centerScreen);
 document.addEventListener("fullscreenchange", centerScreen);
+// A smooth jump from the gallery to Jianmu crosses the cinema briefly.
+// Reserve bandwidth for the destination unless the visitor stops here.
+let cinemaStart, cinemaWarm;
 new IntersectionObserver(([entry]) => {
+  clearTimeout(cinemaStart);
   cinemaVisible = entry.intersectionRatio >= .42;
-  syncCinema();
+  if (cinemaVisible && !player.hasAttribute("src")) cinemaStart = setTimeout(syncCinema, 320);
+  else syncCinema();
 }, { threshold: .42 }).observe(player.parentElement);
 const posterObserver = new IntersectionObserver(([entry]) => {
-  if (entry.intersectionRatio >= .01) warmCinema();
+  clearTimeout(cinemaWarm);
+  if (entry.intersectionRatio >= .01) cinemaWarm = setTimeout(warmCinema, 300);
 }, { threshold: .01 });
 posterObserver.observe(cinema);
 window.addEventListener("load", () => {
@@ -1378,9 +1433,11 @@ reducedMotion.addEventListener("change", () => {
 new ResizeObserver(measureBadge).observe(aboutMasthead);
 badge.disabled = false;
 
+art(document.documentElement, "--signature", "https://lookstar945-media.pages.dev/view/signature-pattern.png");
 const letterbox = document.querySelector(".letterbox");
 const contactObserver = new IntersectionObserver(([entry]) => {
   if (!entry.isIntersecting) return;
+  art(entry.target, "--letterbox", "https://lookstar945-media.pages.dev/view/letterbox.jpg");
   entry.target.dataset.ready = "";
   contactObserver.disconnect();
 }, { rootMargin: "240px 0px" });

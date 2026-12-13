@@ -288,7 +288,7 @@ img { display: block; max-width: 100%; }
 .gallery-background {
   position: absolute;
   inset: -13%;
-  background: var(--gallery-wash, url("https://lookstar-resume-media.resume-media.workers.dev/view/exhibit-15-wash.jpg")) center / cover no-repeat;
+  background: var(--gallery-wash, none) center / cover no-repeat;
 }
 .gallery-background.is-incoming { z-index: 1; opacity: 0; }
 .gallery-light {
@@ -1669,7 +1669,7 @@ img { display: block; max-width: 100%; }
 }
 .contact { container-type: inline-size; color: #251b15; }
 .contact-scene { position: relative; isolation: isolate; container-type: inline-size; aspect-ratio: 1672 / 941; background: #d9bb96 center / 100% 100% no-repeat; }
-.contact-scene[data-ready] { background-image: url("https://lookstar-resume-media.resume-media.workers.dev/view/letterbox.jpg"); }
+.contact-scene[data-ready] { background-image: var(--letterbox, none); }
 .contact-heading {
   position: absolute;
   top: 20%;
@@ -1939,7 +1939,7 @@ html:has(dialog[open]) { overflow: hidden; }
   background: #fff2de;
   opacity: .022;
   color: transparent;
-  mask: url("https://lookstar-resume-media.resume-media.workers.dev/view/signature-pattern.png") 0 0 / 510px 271px repeat;
+  mask: var(--signature, linear-gradient(transparent,transparent)) 0 0 / 510px 271px repeat;
   pointer-events: none;
   user-select: none;
 }
