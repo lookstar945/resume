@@ -505,6 +505,7 @@ function growTree(scene, materials, mobile, sculpt) {
     if (index === 0) extraAnchors[3] = { anchor: path.getPointAt(.34).add(vec(0,-.4,1)), reach: 1.6 };
     if (index === 4) extraAnchors[2] = { anchor: path.getPointAt(.91).add(vec(0,-.4,.5)), reach: 1.2 };
     if (index === 1) extraAnchors[4] = { anchor: path.getPointAt(.33).add(vec(0,-.4,1)), reach: 1.9 };
+    if (index === 3) extraAnchors[5] = { anchor: path.getPointAt(.84).add(vec(0,-.4,1)), reach: 1.7 };
     growBoughs(path, diameter, 13 + (index % 4) * 1.4, mobile ? 4 : 6, fruit ? .48 : .33);
   });
 
