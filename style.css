@@ -1127,14 +1127,14 @@ img { display: block; max-width: 100%; }
 }
 @media (max-width: 700px) {
   .tree-catalog { --columns: 2; --gap: 7px; padding: 8px; }
-  .tree-project img { height:clamp(44px, calc(16.66svh - 73px), 105px); aspect-ratio:auto; }
+  .tree-project img { height:clamp(30px, calc(14.28svh - 67px), 105px); aspect-ratio:auto; }
   .tree-project { font-size: 12px; padding-bottom: 5px; gap: 5px; }
   .fruit-book summary { font-size: 13px; gap: 6px; padding-inline: 11px; }
 }
 @media (max-width: 700px) and (max-height: 710px) {
   .tree-catalog { --gap: 5px; padding: 6px; }
   .tree-project { gap: 3px; padding-bottom: 3px; }
-  .tree-project img { height: clamp(36px, calc(16.66svh - 69px), 49px); }
+  .tree-project img { height: clamp(28px, calc(14.28svh - 61px), 42px); }
 }
 @media (max-height: 500px) {
   .tree-project img { aspect-ratio: 3.5; }
