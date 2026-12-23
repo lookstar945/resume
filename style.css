@@ -845,6 +845,7 @@ img { display: block; max-width: 100%; }
 .screening img { width: 100%; height: 100%; min-height: 0; object-fit: cover; pointer-events: none; }
 .screening span { display: flex; justify-content: space-between; gap: 5px; align-items: center; padding: 4px 5px; }
 .screening strong { font-size: clamp(10px, 1.05vw, 12px); font-weight: 650; overflow-wrap: anywhere; }
+.screening[lang="en"] strong { font: 600 11px/1.4 Arial, sans-serif; }
 .screening small { font: 10px var(--mono); color: #d5b094; }
 .screening:is(:hover, :focus-visible, [aria-current="true"], [data-preview]) { opacity: 1; }
 .screening:is([aria-current="true"], [data-preview]) { border-color: #efd0a5; box-shadow: 0 0 0 1px #efd0a5; }
